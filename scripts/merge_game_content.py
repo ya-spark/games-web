@@ -1,0 +1,66 @@
+#!/usr/bin/env python3
+"""Add the packs that game-content has and an app copy does not (Year 7 maths batches), without touching any app repo.
+
+    python3 scripts/merge_game_content.py <app copy> <game-content checkout>
+
+Run by build_game.sh on the TEMPORARY copy of a Craft app, after merge_craft_content.py. The apps are paused (owner,
+2026-11-22), so their assets/content does not get new packs; game-content is the source of truth. For each pack in
+<game-content>/packs/*/*.json that is free (no product_id) and not in the copy's index.json: copy the file byte for byte,
+append an index entry (sha256, size). Topics the copy lacks are added to topics.yaml, and skills.yaml is replaced by
+game-content's (it lists the rungs of every topic). Packs already in the copy are never replaced.
+Nothing is written into the games-web repo, which is public.
+"""
+import hashlib
+import json
+import shutil
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from merge_craft_content import parse_topics, write_topics  # noqa: E402
+
+
+def main():
+    if len(sys.argv) != 3:
+        sys.exit(__doc__)
+    app, gc = Path(sys.argv[1]), Path(sys.argv[2])
+    content = app / "assets/content"
+    if not (gc / "topics.yaml").exists() or not (content / "index.json").exists():
+        print(f"merge-gc: no game-content at {gc} or no app content, skipped")
+        return
+    index_path = content / "index.json"
+    index = json.loads(index_path.read_text())
+    have = {p["id"] for p in index["packs"]}
+    topics = parse_topics(content / "topics.yaml")
+    added = 0
+    for f in sorted((gc / "packs").glob("*/*.json")):
+        d = json.loads(f.read_text())
+        if d.get("product_id") or d.get("status", "live") != "live" or d["id"] in have:
+            continue
+        rel = f"packs/{f.name}"
+        dst = content / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(f, dst)
+        raw = dst.read_bytes()
+        index["packs"].append({
+            "id": d["id"], "version": d.get("version", 1), "subject": d["subject"], "year": d["year"],
+            "topic": d["topic"], "title": d["title"], "product_id": None, "status": "live",
+            "items": len(d["items"]), "file": {"path": rel, "sha256": hashlib.sha256(raw).hexdigest(), "size": len(raw)},
+            "assets": [],
+        })
+        have.add(d["id"])
+        added += 1
+    for subject, years in parse_topics(gc / "topics.yaml").items():
+        for year, lst in years.items():
+            mine = topics.setdefault(subject, {}).setdefault(year, [])
+            ids = {t for t, _ in mine}
+            mine.extend((t, n) for t, n in lst if t not in ids)
+    index_path.write_text(json.dumps(index, indent=1) + "\n")
+    write_topics(content / "topics.yaml", topics)
+    if (gc / "skills.yaml").exists():
+        shutil.copyfile(gc / "skills.yaml", content / "skills.yaml")
+    print(f"merge-gc: {added} packs added from game-content, {len(index['packs'])} in total")
+
+
+if __name__ == "__main__":
+    main()

@@ -49,7 +49,10 @@ if [ "$FAMILY" = craft ]; then
     d="${APPS_DIR:-$ROOT/../apps}/${other_repo#*/}"
     if [ -d "$d/assets/content" ]; then OTHERS+=("$d"); else echo "WARNING: no checkout of $other_slug at $d; its years are missing from $SLUG"; fi
   done < <(awk '$1=="-" && $2=="slug:" {s=$3} $1=="app:" {a=$2} $1=="family:" {if ($2=="craft") print s, a}' "$ROOT/games.yaml")
-  [ "${#OTHERS[@]}" -gt 0 ] && python3 "$ROOT/scripts/merge_craft_content.py" "$TMP/app" "${OTHERS[@]}"
+  [ "${#OTHERS[@]}" -gt 0 ] && python3 "$ROOT/scripts/merge_craft_content.py" "$TMP/app" "${OTHERS[@]}"  # Packs that only game-content has yet (the apps are paused, so their content does not move): add them to the copy.
+  GAME_CONTENT_DIR="${GAME_CONTENT_DIR:-$ROOT/../game-content}"
+  if [ -d "$GAME_CONTENT_DIR/packs" ]; then python3 "$ROOT/scripts/merge_game_content.py" "$TMP/app" "$GAME_CONTENT_DIR"
+  else echo "WARNING: no game-content checkout at $GAME_CONTENT_DIR; only the packs in the apps are used"; fi
 fi
 if [ -n "$WEB_FACTORY_REF" ]; then
   python3 - "$TMP/app/pubspec.yaml" "$WEB_FACTORY_REF" <<'PY'
@@ -90,8 +93,9 @@ fi
 python3 "$ROOT/scripts/loading_logo.py" "$TMP/app/build/web/index.html" "$ROOT/site/art/brand/logo-vertical-dark.svg" \
   || echo "WARNING: could not set the logo on the loading screen of $SLUG; the app's own loading block stays"
 # build-info.json: which commits this build came from (served at <base>/build-info.json and shown on the /games/ index).
-printf '{"slug":"%s","app":"%s","appCommit":"%s","gamesCommit":"%s","gamesWebCommit":"%s","builtAt":"%s"}\n' \
-  "$SLUG" "$REPO" "$APP_SHA" "$FACTORY_SHA" "$WEB_SHA" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > build/web/build-info.json
+CONTENT_SHA="$(git -C "${GAME_CONTENT_DIR:-$ROOT/../game-content}" rev-parse HEAD 2>/dev/null || echo unknown)"
+printf '{"slug":"%s","app":"%s","appCommit":"%s","gamesCommit":"%s","gamesWebCommit":"%s","contentCommit":"%s","builtAt":"%s"}\n' \
+  "$SLUG" "$REPO" "$APP_SHA" "$FACTORY_SHA" "$WEB_SHA" "$CONTENT_SHA" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > build/web/build-info.json
 # Version badge: a tiny fixed label on the game page (app commit, site commit) so what is deployed can be checked at a glance.
 python3 - "$TMP/app/build/web/index.html" "${APP_SHA:0:7}" "${FACTORY_SHA:0:7}" "${WEB_SHA:0:7}" <<'PY'
 import sys
