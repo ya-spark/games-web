@@ -7,7 +7,7 @@ Run by build_game.sh on the TEMPORARY copy of a Craft app, after merge_craft_con
 2026-11-22), so their assets/content does not get new packs; game-content is the source of truth. For each pack in
 <game-content>/packs/*/*.json that is free (no product_id) and not in the copy's index.json: copy the file byte for byte,
 append an index entry (sha256, size). Topics the copy lacks are added to topics.yaml, and skills.yaml is replaced by
-game-content's (it lists the rungs of every topic). Packs already in the copy are never replaced.
+game-content's (it lists the rungs of every topic). Packs already in the copy are only replaced when game-content has the same id with a different item count (extended).
 Nothing is written into the games-web repo, which is public.
 """
 import hashlib
@@ -33,9 +33,22 @@ def main():
     have = {p["id"] for p in index["packs"]}
     topics = parse_topics(content / "topics.yaml")
     added = 0
+    replaced = 0
     for f in sorted((gc / "packs").glob("*/*.json")):
         d = json.loads(f.read_text())
-        if d.get("product_id") or d.get("status", "live") != "live" or d["id"] in have:
+        if d.get("product_id") or d.get("status", "live") != "live":
+            continue
+        if d["id"] in have:
+            # An extended pack (same id, more items; the .ids file keeps every old item id): replace the app's copy.
+            cur = next(e for e in index["packs"] if e["id"] == d["id"])
+            if cur.get("product_id") or cur["items"] == len(d["items"]):
+                continue
+            dst = content / cur["file"]["path"]
+            shutil.copyfile(f, dst)
+            raw = dst.read_bytes()
+            cur["items"] = len(d["items"])
+            cur["file"].update({"sha256": hashlib.sha256(raw).hexdigest(), "size": len(raw)})
+            replaced += 1
             continue
         rel = f"packs/{f.name}"
         dst = content / rel
@@ -59,7 +72,7 @@ def main():
     write_topics(content / "topics.yaml", topics)
     if (gc / "skills.yaml").exists():
         shutil.copyfile(gc / "skills.yaml", content / "skills.yaml")
-    print(f"merge-gc: {added} packs added from game-content, {len(index['packs'])} in total")
+    print(f"merge-gc: {added} packs added and {replaced} replaced from game-content, {len(index['packs'])} in total")
 
 
 if __name__ == "__main__":
