@@ -208,11 +208,15 @@ class _CraftShellState extends State<CraftShell> {
     return s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
   }
 
-  /// The free minigame with this id, or the Quick quiz. A coin-locked game is never played on the web.
+  /// Coin-locked games are not played on the web, except the ones the owner unlocked (Tug of war, 2026-12-16).
+  static const _webUnlocked = {'tug_of_war'};
+  static bool _webPlayable(MiniGame g) => g.access != GameAccess.coins || _webUnlocked.contains(g.id);
+
+  /// The free minigame with this id, or the Quick quiz. A coin-locked game is never played on the web (see above).
   MiniGame _gameFor(String? id) {
     if (id == null || id == quickQuizGame.id) return quickQuizGame;
     for (final e in appGames.entries) {
-      if (e.game.id == id && e.game.access != GameAccess.coins) return e.game;
+      if (e.game.id == id && _webPlayable(e.game)) return e.game;
     }
     return quickQuizGame;
   }
@@ -274,7 +278,7 @@ class _CraftShellState extends State<CraftShell> {
       // No Quick quiz here: propose the games that can run this topic instead.
       final alts = <MiniGame>[
         for (final e in appGames.entries)
-          if (e.game.access != GameAccess.coins &&
+          if (_webPlayable(e.game) &&
               e.game.id != quickQuizGame.id &&
               e.game.id != game.id &&
               e.modes?.contains(MiniGameMode.game) != false &&
@@ -437,7 +441,7 @@ class _CraftShellState extends State<CraftShell> {
     final known = cur != null && widget.state.statusOf(cur.key) == TopicStatus.known;
     final fallback = [
       for (final e in appGames.entries)
-        if (e.game.access != GameAccess.coins && e.game.id != quickQuizGame.id && e.modes?.contains(MiniGameMode.game) != false)
+        if (_webPlayable(e.game) && e.game.id != quickQuizGame.id && e.modes?.contains(MiniGameMode.game) != false)
           CatalogGame(slug: _slug, gameId: e.game.id, title: e.game.title, from: widget.services.config.displayName, kind: 'craft'),
     ];
     return [

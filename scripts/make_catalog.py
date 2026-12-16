@@ -131,7 +131,7 @@ def craft_games(game, app_dir, dist=None):
     lo, hi = craft_years(app_dir)
     games = []
     for g in json.loads(mini_file.read_text()).get("games", []):
-        if g["id"] == "quick_quiz" or g.get("access") == "coins" or "game" not in g.get("modes", []):
+        if g["id"] == "quick_quiz" or (g.get("access") == "coins" and g["id"] != "tug_of_war") or "game" not in g.get("modes", []):
             continue
         entry = {
             "kind": "craft", "slug": game["slug"], "gameId": g["id"], "title": g["title"],
