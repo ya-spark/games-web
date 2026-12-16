@@ -98,7 +98,7 @@ python3 "$ROOT/scripts/loading_logo.py" "$TMP/app/build/web/index.html" "$ROOT/s
 # The server sets the real per-game title at serve time; here the build gets the brand, so no build shows an app name.
 python3 "$ROOT/scripts/web_names.py" "$TMP/app/build/web" || echo "WARNING: could not neutralise the app name in $SLUG"
 # build-info.json: which commits this build came from (served at <base>/build-info.json).
-CONTENT_SHA="$(git -C "${GAME_CONTENT_DIR:-$ROOT/../game-content}" rev-parse HEAD 2>/dev/null || echo unknown)"
+CONTENT_SHA="$(git -C "${GAME_CONTENT_DIR:-$ROOT/../game-content}" log -1 --format=%H -- packs skills.yaml topics.yaml skill_names.yaml catalogue.yaml catalogue.json 2>/dev/null || echo unknown)"
 printf '{"slug":"%s","app":"%s","appCommit":"%s","gamesCommit":"%s","gamesWebCommit":"%s","contentCommit":"%s","builtAt":"%s"}\n' \
   "$SLUG" "$REPO" "$APP_SHA" "$FACTORY_SHA" "$WEB_SHA" "$CONTENT_SHA" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > build/web/build-info.json
 # Version badge: a tiny fixed label on the game page (app commit, site commit) so what is deployed can be checked at a glance.
