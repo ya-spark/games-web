@@ -27,6 +27,12 @@ assert.deepStrictEqual(odd.byGame, { g: 'a' });
 assert.deepStrictEqual(odd.last, { topic: 'a' });
 assert.deepStrictEqual(P.parse('{"v":1,"topics":[1],"byGame":"x","last":3}'), P.empty());
 
+// lessons are kept (the landing page must not lose what the lesson screen saved)
+let withLessons = P.parse('{"v":1,"lessons":{"maths/7/fractions_ratios":{"v":1,"l":3},"maths/7/x":{"s":true},"bad":5}}');
+assert.deepStrictEqual(withLessons.lessons, { 'maths/7/fractions_ratios': { v: 1, s: false, l: 3 }, 'maths/7/x': { v: 0, s: true, l: 0 } });
+assert.deepStrictEqual(P.parse(P.encode(withLessons)).lessons, withLessons.lessons);
+assert.strictEqual(JSON.parse(P.encode(P.empty())).lessons, undefined);
+
 // round trip, fresh not stored
 let s = P.empty();
 P.setYear(s, 5);

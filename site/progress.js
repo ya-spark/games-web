@@ -1,12 +1,13 @@
 /* Progress saved on this device (W6). ONE JSON blob in localStorage key 'amc.state', the same schema the Flutter
    side reads and writes (overlay/common/lib/web_product/web_state_model.dart). Keep the two in step:
-   {"v":1,"year":3,"topics":{"maths/3/money":"known"|"practising"},"last":{"game":"..","topic":".."},"byGame":{"<game id>":"<topic key>"}}
+   {"v":1,"year":3,"topics":{"maths/3/money":"known"|"practising"},"last":{"game":"..","topic":".."},"byGame":{"<game id>":"<topic key>"},
+   "lessons":{"<topic key>":{"v":<version read to the end>,"s":true when skipped,"l":<last section>}}}
    Plain script: exposes window.AMCProgress, and module.exports when `module` exists (node tests). No dependencies. */
 (function (root) {
   'use strict';
   var KEY = 'amc.state', VERSION = 1;
 
-  function empty() { return { v: VERSION, year: null, topics: {}, last: null, byGame: {} }; }
+  function empty() { return { v: VERSION, year: null, topics: {}, last: null, byGame: {}, lessons: {} }; }
   function isObj(x) { return x !== null && typeof x === 'object' && !Array.isArray(x); }
   function validYear(y) { return typeof y === 'number' && isFinite(y) && Math.floor(y) === y && y >= 0 && y <= 12; }
 
@@ -26,6 +27,15 @@
     }
     if (isObj(j.byGame)) {
       Object.keys(j.byGame).forEach(function (k) { if (typeof j.byGame[k] === 'string') s.byGame[k] = j.byGame[k]; });
+    }
+    if (isObj(j.lessons)) {
+      Object.keys(j.lessons).forEach(function (k) {
+        var m = j.lessons[k];
+        if (!isObj(m)) return;
+        var seen = (typeof m.v === 'number' && m.v >= 0 && Math.floor(m.v) === m.v) ? m.v : 0;
+        var last = (typeof m.l === 'number' && m.l >= 0 && Math.floor(m.l) === m.l) ? m.l : 0;
+        s.lessons[k] = { v: seen, s: m.s === true, l: last };
+      });
     }
     if (isObj(j.last)) {
       var l = {};
@@ -52,6 +62,14 @@
     }
     out.byGame = {};
     Object.keys(s.byGame || {}).forEach(function (k) { if (typeof s.byGame[k] === 'string') out.byGame[k] = s.byGame[k]; });
+    var ls = {};
+    Object.keys(s.lessons || {}).forEach(function (k) {
+      var m = s.lessons[k];
+      if (!isObj(m)) return;
+      ls[k] = { v: m.v | 0, l: m.l | 0 };
+      if (m.s === true) ls[k].s = true;
+    });
+    if (Object.keys(ls).length) out.lessons = ls;
     return JSON.stringify(out);
   }
 

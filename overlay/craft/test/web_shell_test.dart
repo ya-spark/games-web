@@ -46,7 +46,8 @@ english:
 ''';
 
 class _Harness extends StatefulWidget {
-  const _Harness({required this.services, required this.state, this.year, this.launch = WebLinkLaunch.none, this.extra = const []});
+  const _Harness({required this.services, required this.state, this.year, this.launch = WebLinkLaunch.none, this.extra = const [], this.lessonFor});
+  final Future<Lesson?> Function(TopicRef)? lessonFor;
   final List<PoolItem> extra;
   final WebLinkLaunch launch;
   final Services services;
@@ -79,6 +80,7 @@ class _HarnessState extends State<_Harness> {
           onYear: (y) => setState(() => year = y),
           launch: widget.launch,
           state: widget.state,
+          lessonFor: widget.lessonFor,
         ),
       ),
     );
@@ -86,17 +88,144 @@ class _HarnessState extends State<_Harness> {
 }
 
 Future<void> _pump(WidgetTester tester, WebState state,
-    {int? year, WebLinkLaunch launch = WebLinkLaunch.none, List<PoolItem> extra = const [], Size size = const Size(900, 1400)}) async {
+    {int? year, WebLinkLaunch launch = WebLinkLaunch.none, List<PoolItem> extra = const [], Size size = const Size(900, 1400), Future<Lesson?> Function(TopicRef)? lessonFor}) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final s = await buildFakeServices(contentEnabled: true);
-  await tester.pumpWidget(_Harness(services: s, state: state, year: year, launch: launch, extra: extra));
+  await tester.pumpWidget(_Harness(services: s, state: state, year: year, launch: launch, extra: extra, lessonFor: lessonFor));
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 100));
 }
 
+Lesson _lesson() => Lesson.fromJson({
+      'id': 'p.lesson',
+      'pack': 'p',
+      'version': 2,
+      'title': 'Alpha lesson',
+      'summary': 'A short lesson for the test.',
+      'readMinutes': 2,
+      'sections': [
+        {'type': 'explain', 'heading': 'Explain it', 'text': ['This is the explanation of the alpha topic.']},
+        {
+          'type': 'example',
+          'heading': 'Example',
+          'problem': 'What is 1 + 1?',
+          'steps': [
+            {'text': 'Add the numbers.'},
+            {'text': 'The answer is 2.'},
+          ],
+          'answer': '2',
+        },
+        {'type': 'try', 'text': 'Ready to try it?', 'count': 4},
+      ],
+    });
+
+Future<Lesson?> _alphaLesson(TopicRef t) async => t.id == 'alpha' ? _lesson() : null;
+
+/// A few frames: the screen under a lesson may show a spinner, so `pumpAndSettle` would never settle.
+Future<void> _settle(WidgetTester t) async {
+  for (var i = 0; i < 4; i++) {
+    await t.pump(const Duration(milliseconds: 150));
+  }
+}
+
 void main() {
+  group('lessons', () {
+    testWidgets('first visit opens the lesson with Skip; Skip starts the questions and is remembered', (tester) async {
+      final state = WebState();
+      await _pump(tester, state, year: 3, lessonFor: _alphaLesson);
+      expect(find.byKey(const Key('lesson.screen')), findsOneWidget);
+      expect(find.byKey(const Key('lesson.skip')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('lesson.skip')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.byKey(const Key('lesson.screen')), findsNothing);
+      expect(find.byKey(const Key('quiz.screen')), findsOneWidget);
+      expect(state.lessons['maths/3/alpha']!.skipped, isTrue);
+      expect(state.lessons['maths/3/alpha']!.opensFirst, isFalse);
+      expect(WebState.parse(state.encode()).lessons['maths/3/alpha']!.skipped, isTrue);
+    });
+
+    testWidgets('reading to the end remembers the version; the next visit goes straight to the quiz', (tester) async {
+      final state = WebState();
+      await _pump(tester, state, year: 3, lessonFor: _alphaLesson);
+      for (var i = 0; i < 8 && tester.any(find.byKey(const Key('lesson.next'))); i++) {
+        await tester.tap(find.byKey(const Key('lesson.next')));
+        await _settle(tester);
+      }
+      await tester.tap(find.byKey(const Key('lesson.try')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(state.lessons['maths/3/alpha']!.seen, 2);
+      expect(find.byKey(const Key('quiz.screen')), findsOneWidget);
+      // a later visit: the quiz opens directly and the bar has a Lesson button
+      await _pump(tester, state, year: 3, lessonFor: _alphaLesson);
+      expect(find.byKey(const Key('lesson.screen')), findsNothing);
+      expect(find.byKey(const Key('quiz.screen')), findsOneWidget);
+      expect(find.byKey(const Key('web.bar.lesson')), findsOneWidget);
+    });
+
+    testWidgets('the Lesson button reopens it, and Back to questions returns to the same question', (tester) async {
+      final state = WebState()..lessons['maths/3/alpha'] = LessonMark(seen: 2);
+      await _pump(tester, state, year: 3, lessonFor: _alphaLesson);
+      expect(find.byKey(const Key('lesson.screen')), findsNothing);
+      final prompt = tester.widget<Text>(find.byKey(const Key('quiz.prompt'))).data;
+      await tester.ensureVisible(find.byKey(const Key('web.bar.lesson')));
+      await tester.tap(find.byKey(const Key('web.bar.lesson')));
+      await _settle(tester);
+      expect(find.byKey(const Key('lesson.screen')), findsOneWidget);
+      expect(find.text('Back to questions'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('lesson.skip')));
+      await _settle(tester);
+      expect(find.byKey(const Key('lesson.screen')), findsNothing);
+      expect(tester.widget<Text>(find.byKey(const Key('quiz.prompt'))).data, prompt);
+      expect(state.lessons['maths/3/alpha']!.seen, 2); // reopening changes nothing
+    });
+
+    testWidgets('a topic with no lesson opens the quiz at once and has no Lesson button', (tester) async {
+      final state = WebState()..setStatus('maths/3/alpha', TopicStatus.known);
+      await _pump(tester, state, year: 3, lessonFor: _alphaLesson);
+      expect(find.byKey(const Key('lesson.screen')), findsNothing);
+      expect(find.byKey(const Key('quiz.screen')), findsOneWidget);
+      expect(find.byKey(const Key('web.bar.lesson')), findsNothing);
+    });
+
+    testWidgets('lesson link opens the lesson, with the quiz underneath', (tester) async {
+      final state = WebState();
+      await _pump(tester, state, year: 3,
+          launch: const WebLinkLaunch(lesson: true, subject: 'maths', year: 3, topic: 'alpha'), lessonFor: _alphaLesson);
+      expect(find.byKey(const Key('lesson.screen')), findsOneWidget);
+      expect(find.text('Skip to questions'), findsOneWidget); // not read yet: the first visit
+    });
+
+    testWidgets('a lesson link to a lesson already read only reopens it', (tester) async {
+      await _pump(tester, WebState()..lessons['maths/3/alpha'] = LessonMark(seen: 2), year: 3,
+          launch: const WebLinkLaunch(lesson: true, subject: 'maths', year: 3, topic: 'alpha'), lessonFor: _alphaLesson);
+      expect(find.text('Back to questions'), findsOneWidget);
+    });
+
+    testWidgets('finishing the lesson asks the number of questions on its last card', (tester) async {
+      final state = WebState();
+      await _pump(tester, state, year: 3, lessonFor: _alphaLesson);
+      for (var i = 0; i < 8 && tester.any(find.byKey(const Key('lesson.next'))); i++) {
+        await tester.tap(find.byKey(const Key('lesson.next')));
+        await _settle(tester);
+      }
+      expect(find.text('Try 4 questions'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('lesson.try')));
+      await _settle(tester);
+      expect(find.text('Question 1 of 4'), findsOneWidget);
+    });
+
+    testWidgets('lesson state survives a save and a read, and old saves have none', (tester) async {
+      expect(WebState.parse('{"v":1,"year":3}').lessons, isEmpty);
+      final s = WebState()..lessons['a/1/b'] = LessonMark(seen: 1, skipped: true, last: 2);
+      final back = WebState.parse(s.encode()).lessons['a/1/b']!;
+      expect((back.seen, back.skipped, back.last), (1, true, 2));
+    });
+  });
+
   testWidgets('no year: asks once, then plays the first topic and marks it practising', (tester) async {
     final state = WebState();
     await _pump(tester, state);

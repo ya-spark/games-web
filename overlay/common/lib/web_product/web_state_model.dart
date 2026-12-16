@@ -2,7 +2,8 @@
 // browser read and write is in web_state.dart. The same JSON is read and written by site/progress.js on the landing
 // page, so keep the two in step:
 //   {"v":1,"year":3,"topics":{"maths/3/money":"known","english/3/spelling":"practising"},
-//    "last":{"game":"memory_match","topic":"maths/3/money"},"byGame":{"memory_match":"maths/3/money"}}
+//    "last":{"game":"memory_match","topic":"maths/3/money"},"byGame":{"memory_match":"maths/3/money"},
+//    "lessons":{"maths/7/fractions_ratios":{"v":1,"s":true,"l":3}}}   (version read to the end, skipped, last section)
 // Every read is tolerant: bad JSON, a wrong version or an odd value gives an empty state, never an error, and topic
 // ids that a build does not know are simply never looked up.
 import 'dart:convert';
@@ -22,6 +23,16 @@ enum TopicStatus { fresh, practising, known }
 
 String topicKey(String subject, int year, String topic) => '$subject/$year/$topic';
 
+/// What this browser did with one topic's lesson. Reading a lesson earns nothing; a topic opens its lesson first until
+/// it was read to the end or skipped once.
+class LessonMark {
+  LessonMark({this.seen = 0, this.skipped = false, this.last = 0});
+  int seen;
+  bool skipped;
+  int last;
+  bool get opensFirst => seen == 0 && !skipped;
+}
+
 /// A topic of the active year, in teaching order.
 class TopicRef {
   const TopicRef(this.subject, this.year, this.id, this.title);
@@ -39,8 +50,10 @@ class WebState {
     Map<String, String>? byGame,
     this.lastGame,
     this.lastTopic,
+    Map<String, LessonMark>? lessons,
   })  : topics = topics ?? <String, TopicStatus>{},
-        byGame = byGame ?? <String, String>{};
+        byGame = byGame ?? <String, String>{},
+        lessons = lessons ?? <String, LessonMark>{};
 
   static const int version = 1;
   static const String storageKey = 'amc.state';
@@ -51,6 +64,9 @@ class WebState {
 
   /// The last topic key played in each game, by game id.
   final Map<String, String> byGame;
+
+  /// Lesson state by topic key. A topic with no entry has never had its lesson opened.
+  final Map<String, LessonMark> lessons;
   String? lastGame;
   String? lastTopic;
 
@@ -80,6 +96,14 @@ class WebState {
           if (to != null && v is String) s.byGame.putIfAbsent(to, () => v);
         });
       }
+      final ls = j['lessons'];
+      if (ls is Map) {
+        ls.forEach((k, v) {
+          if (k is! String || v is! Map) return;
+          int n(Object? x) => x is int && x >= 0 ? x : 0;
+          s.lessons[k] = LessonMark(seen: n(v['v']), skipped: v['s'] == true, last: n(v['l']));
+        });
+      }
       final l = j['last'];
       if (l is Map) {
         if (l['game'] is String) s.lastGame = renamedGameIds[l['game']] ?? l['game'] as String;
@@ -104,6 +128,11 @@ class WebState {
             if (lastTopic != null) 'topic': lastTopic,
           },
         'byGame': byGame,
+        if (lessons.isNotEmpty)
+          'lessons': {
+            for (final e in lessons.entries)
+              e.key: {'v': e.value.seen, if (e.value.skipped) 's': true, 'l': e.value.last},
+          },
       });
 
   TopicStatus statusOf(String key) => topics[key] ?? TopicStatus.fresh;
