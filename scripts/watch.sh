@@ -17,7 +17,7 @@ STAMP="$(mktemp)"   # private to this run, so another run or stop.sh cannot dele
 SNIPPET='<script>/*dev-reload*/(function(){var l;setInterval(function(){fetch("/__reload",{cache:"no-store"}).then(function(r){return r.text()}).then(function(t){if(l&&t!==l)location.reload();l=t}).catch(function(){})},1000)})();</script>'
 inject() {
   local f
-  for f in "$DIST_DIR/index.html" "${slugs[@]/#/$DIST_DIR/}"; do
+  for f in "$DIST_DIR/index.html" "${slugs[@]/#/$DIST_DIR/_b/}"; do
     [ -d "$f" ] && f="$f/index.html"
     [ -f "$f" ] && ! grep -q 'dev-reload' "$f" && python3 -c 'import sys; p, t = sys.argv[1:]; s = open(p).read(); open(p, "w").write(s.replace("</head>", t + "</head>", 1))' "$f" "$SNIPPET"
   done
@@ -39,7 +39,7 @@ touch "$STAMP"
 if [ -n "${NO_BUILD:-}" ]; then inject   # NO_BUILD=1: serve dist/ as is, only watch
 else
   first=()
-  for s in "${slugs[@]}"; do { [ -n "${FULL:-}" ] || [ ! -f "$DIST_DIR/$s/index.html" ]; } && first+=("$s"); done
+  for s in "${slugs[@]}"; do { [ -n "${FULL:-}" ] || [ ! -f "$DIST_DIR/_b/$s/index.html" ]; } && first+=("$s"); done
   if [ "${#first[@]}" -gt 0 ]; then echo "==> First build: ${first[*]}"; rebuild "${first[@]}"
   else echo "==> All games already in dist/ (FULL=1 to rebuild them); landing page only"; rebuild --site; fi
 fi

@@ -65,14 +65,13 @@ class WebProductApp extends StatelessWidget {
 
   /// `#/game/<id>` opens that game straight away (the catalog page links here); anything else shows the list.
   Widget _home() {
-    final cfg = services.config;
     if (link.kind == 'game') {
       for (final e in games.entries) {
         final g = e.game;
         if (g.id == link.at(1) && g.buildStandalone != null) return MindGameScreen(games: games, gameId: g.id);
       }
     }
-    return GameList(title: cfg.displayName, games: games);
+    return GameList(title: 'Puzzle games', games: games);
   }
 
   @override
@@ -97,7 +96,7 @@ class WebProductApp extends StatelessWidget {
     return ServicesScope(
       services: services,
       child: MaterialApp(
-        title: cfg.displayName,
+        title: 'Active Mind Craft',
         debugShowCheckedModeBanner: false,
         theme: theme,
         builder: (context, child) => design == null

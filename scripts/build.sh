@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build games and the landing page into dist/ for local use (served from the root: /<slug>/).
+# Build games and the landing page into dist/ for local use (builds under _b/<id>/, W8; serve with scripts/serve.sh, which uses the router).
 # Usage: scripts/build.sh [slug ...]      default: every game in games.yaml
 #        scripts/build.sh --site          only redo the landing page and catalog.json (fast, no Flutter build)
 # The app checkouts are only read. Games that are not built are listed on the landing page
@@ -20,13 +20,13 @@ if [ "$site_only" = 0 ]; then
   flutter config --enable-web >/dev/null
   for slug in "${slugs[@]}"; do
     echo "==> Building $slug"
-    BASE_HREF="/$slug/" APPS_DIR="$APPS_DIR" bash "$ROOT_DIR/scripts/build_game.sh" "$slug" "$(app_dir "$slug")" "$DIST_DIR/$slug"
+    BASE_HREF="/_b/$slug/" APPS_DIR="$APPS_DIR" bash "$ROOT_DIR/scripts/build_game.sh" "$slug" "$(app_dir "$slug")" "$DIST_DIR/_b/$slug"
   done
 fi
 
 echo "==> Landing page"
 mkdir -p "$DIST_DIR/_site"
-python3 "$ROOT_DIR/scripts/make_catalog.py" --apps "$APPS_DIR" --games "$ROOT_DIR/games.yaml" --dist "$DIST_DIR" --out "$DIST_DIR/catalog.json"
+python3 "$ROOT_DIR/scripts/make_catalog.py" --apps "$APPS_DIR" --games "$ROOT_DIR/games.yaml" --dist "$DIST_DIR/_b" --out "$DIST_DIR/catalog.json"
 cp "$ROOT_DIR/site/index.html" "$DIST_DIR/index.html"
 cp "$ROOT_DIR/site/trail.html" "$DIST_DIR/trail.html"
 cp "$ROOT_DIR/site/progress.js" "$DIST_DIR/_site/progress.js"

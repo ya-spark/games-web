@@ -127,7 +127,7 @@ class _WebLearningAppState extends State<WebLearningApp> {
     return ServicesScope(
       services: widget.services,
       child: MaterialApp(
-        title: cfg.displayName,
+        title: 'Active Mind Craft',
         debugShowCheckedModeBanner: false,
         theme: theme,
         builder: (context, child) => design == null

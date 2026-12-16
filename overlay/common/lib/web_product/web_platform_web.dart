@@ -38,7 +38,9 @@ void navigateTo(String url) => web.window.location.href = url;
 /// Rewrites the address bar without reloading, so a reload or a shared link reopens what is on screen.
 void replaceHash(String hash) {
   try {
-    web.window.history.replaceState(null, '', hash);
+    // A bare '#...' would be resolved against <base href> (the build folder) and move the address bar there.
+    final loc = web.window.location;
+    web.window.history.replaceState(null, '', '${loc.pathname}${loc.search}$hash');
   } on Object {
     // Not available: the address just stays as it was.
   }

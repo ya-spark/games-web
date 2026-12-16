@@ -1,17 +1,36 @@
 # games-web
 
-The public web versions of the games, served at `https://activemindcraft.com/games/<slug>/`
-(the `/appgames/<name>/` pages are only test copies of the store apps and are built elsewhere).
+The public web versions of the games. One address per game: `https://activemindcraft.com/<game>/` (`/memory-match/`,
+`/sudoku/`, `/learn/` for the Quick quiz). The web shows games only: no store-app name appears (W8, owner 2026-12-16).
+The `/appgames/<name>/` pages are only test copies of the store apps and are built elsewhere.
+
+## Addresses and builds (W8)
+- `games.yaml` lists internal BUILDS: `y0` (Years 0 to 6), `y7` (Years 7 to 10), `y11` (Years 11 and 12) are the learning
+  builds, `p1` and `p2` the puzzle builds. Each is built to `/_b/<id>/`; nobody links to that path.
+- `scripts/make_catalog.py` writes `catalog.json` (one card per game, link `/<game>/#/play/<id>`), `routes.json` (game address
+  to builds, old addresses, renamed ids), `sitemap.xml` and `robots.txt` (new addresses only). It fails on a duplicate or reserved address.
+- `scripts/serve-static.cjs` (in game-studio, copied into the container) answers a game address with the `index.html` of the right
+  build: a learning game by the visitor's year in the cookie `amc_year` (0 to 12, a copy of the saved year; no cookie = first band,
+  and a build that lacks the game falls to the nearest one that has it), a puzzle game by its build. It sets the title, social
+  tags and canonical link per game and injects a small script that keeps the cookie in step with `localStorage['amc.state']`
+  (also when the app saves a new year), opens the game when the address has no `#` route, and reloads once when the year
+  moves to another band. The old build addresses (`/scout/ /ranger/ /champion/ /ember/ /presto/`, also under `/games/`) answer a
+  redirect page that maps the old hash to the new address; their `build-info.json` keeps answering.
+- Caching (Cloudflare will be added): a game address is sent with `Cache-Control: private, no-cache` and `Vary: Cookie`; the
+  cache must bypass HTML (game pages, the landing, `/learn/`) or vary on the cookie `amc_year`, never cache them alone.
+- Wording: `scripts/web_names.py` replaces the store app's name in each build's page head and manifest and fails when one of the
+  seven words is left; `scripts/sync_rules.py` fails on them in the rules text; the studio name "Active Mind Craft" is the brand.
+- Tests: `python3 scripts/test_make_catalog.py`, `node site/progress.test.js`, `node ../scripts/serve-static.test.cjs`.
 
 Rules of the web product: no coins, no shop, no purchases, no profiles, no backend. The app repos are never changed for it.
 What the browser remembers (owner, 2026-11-21): one small JSON blob on this device only (`amc.state`: year, which topics are
 known or being practised, last game), plus the theme and one rules-seen flag per game. Nothing is sent anywhere.
 
 ## How it works
-- `games.yaml` lists the games: slug, the app repo the code comes from, and the overlay family.
+- `games.yaml` lists the builds: id (`slug`), old address (`legacy`), the app repo the code comes from, and the overlay family.
 - `overlay/<family>/lib/...` holds the web entry for a family of apps (`mind`, later `craft`).
-- `scripts/build_game.sh <slug> <app checkout>` copies the app to a temporary folder, copies the
-  overlay on top, and builds the web bundle into `dist/<slug>/` (not committed). The app checkout
+- `scripts/build_game.sh <build id> <app checkout>` copies the app to a temporary folder, copies the
+  overlay on top, and builds the web bundle into `dist/_b/<id>/` (not committed). The app checkout
   is not modified.
 
 - Loading screen: the app's `web/index.html` shows its icon and "<family> Games" in a `#loading` block until
@@ -75,7 +94,7 @@ The text of every game's how-to-play dialog is the apps' own: `scripts/sync_rule
 This repo has no workflows and no secrets (it is public). `ya-spark/game-studio` holds the deploy: when the `games-web`
 pin, or the pin of a web game's app repo, moves on its `main`, the `deploy-games-web` workflow there rebuilds every live
 game that is behind (it compares each game's `build-info.json` on the site with `main`) and swaps it into the
-`games-web` container on the VPS. Each game's `build-info.json` and the index at `/games/` show the commits that are running.
+`games-web` container on the VPS. Each build's `build-info.json` (`/_b/<id>/build-info.json`; the old `/ranger/build-info.json` still answers) shows the commits that are running.
 
 ## Status (2026-11-15)
 - `ember` (Mind family): builds; the game list shows the new icons; Sudoku plays.

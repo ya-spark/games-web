@@ -7,6 +7,7 @@
 <meta name="google-adsense-account" content="ca-pub-3895998935210348">
 <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-3895998935210348" crossorigin="anonymous"></script>
 <meta name="description" content="Free games to play. Pick a game and start in one click; maths and English practice runs inside the games.">
+<link rel="canonical" href="https://activemindcraft.com/">
 <script>
 /* Apply a remembered theme choice before first paint (no flash). */
 try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) { /* storage blocked: follow the system */ }
@@ -378,7 +379,7 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
     var c = bandCraft();
     if (!c) return null;
     var list = topicsOf(st.year), t = list.length ? P.defaultTopic(list, st, null) : null;
-    return c.slug + '/#/learn' + (t ? '/' + enc(t.subject) + '/' + st.year + '/' + enc(t.topic) : '');
+    return '/learn/#/learn' + (t ? '/' + enc(t.subject) + '/' + st.year + '/' + enc(t.topic) : '');
   }
 
   /* ---------- tiles ---------- */
@@ -396,11 +397,11 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
     img.src = ART + (craft ? g.art : 'tile-' + g.gameId) + '.svg';
     media.appendChild(img); a.appendChild(media);
     var body = el('span', 'tbody'); body.appendChild(el('b', 'ttl', g.title));
-    body.appendChild(el('span', 'meta', 'from ' + g.from));
+    body.appendChild(el('span', 'meta', craft ? 'Maths and English' : 'Puzzle'));
     var tl = topicLine(g);
     if (tl) body.appendChild(el('span', 'meta topic', tl));
     a.appendChild(body);
-    a.setAttribute('aria-label', g.title + ', from ' + g.from + (tl ? ', ' + tl : ''));
+    a.setAttribute('aria-label', g.title + (craft ? ', maths and English' : ', puzzle') + (tl ? ', ' + tl : ''));
     a.addEventListener('click', function (e) {
       if (typeof st.year === 'number' || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       e.preventDefault();
@@ -417,7 +418,7 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
 
   /* ---------- render ---------- */
   function matches(g, q) {
-    return (g.title + ' ' + g.from).toLowerCase().indexOf(q) >= 0;
+    return (g.title + ' ' + (g.kind === 'craft' ? 'maths english' : 'puzzle')).toLowerCase().indexOf(q) >= 0;
   }
   function paintChip() {
     var y = st.year, txt = typeof y === 'number' ? yearName(y) : 'Choose year';
@@ -543,16 +544,15 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
   }
   /* Build version: the commits each app on this site was built from (build-info.json next to each app). */
   function showVersion() {
-    var slugs = [], web = '';
-    (cat && cat.games || []).forEach(function (g) { var s = String(g.link || '').split('/')[0]; if (/^[a-z0-9_-]+$/.test(s) && slugs.indexOf(s) < 0) slugs.push(s); });
+    var slugs = (cat && Array.isArray(cat.builds) ? cat.builds : []).filter(function (s) { return /^[a-z0-9]+$/.test(s); }), web = '';
     Promise.all(slugs.map(function (s) {
-      return fetch(s + '/build-info.json', { cache: 'no-cache' }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; });
+      return fetch('/_b/' + s + '/build-info.json', { cache: 'no-cache' }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; });
     })).then(function (l) {
       var parts = [];
-      l.forEach(function (b) {
+      l.forEach(function (b, i) {
         if (!b || !b.appCommit) return;
         if (!web && b.gamesWebCommit) web = String(b.gamesWebCommit).slice(0, 7);
-        parts.push(b.slug + ' ' + String(b.appCommit).slice(0, 7) + (b.gamesCommit && b.gamesCommit !== 'unknown' ? ' (games ' + String(b.gamesCommit).slice(0, 7) + ')' : ''));
+        parts.push(slugs[i] + ' ' + String(b.appCommit).slice(0, 7) + (b.gamesCommit && b.gamesCommit !== 'unknown' ? ' (games ' + String(b.gamesCommit).slice(0, 7) + ')' : ''));
       });
       if (parts.length) $('ver').textContent = 'Version: site ' + web + ' · ' + parts.join(' · ');
     });

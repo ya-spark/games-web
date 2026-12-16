@@ -57,11 +57,20 @@
 
   function store() { try { return root.localStorage || null; } catch (e) { return null; } }
 
+  /* W8: the server picks the build of a learning game by the year, and it can only read a cookie (not localStorage), so the
+     saved year is mirrored into the cookie amc_year (0 to 12, no personal data) on every load and save. */
+  function mirrorYear(state) {
+    try {
+      if (typeof document === 'undefined' || !state || !validYear(state.year)) return;
+      var m = /(?:^|;\s*)amc_year=(\d+)/.exec(document.cookie || '');
+      if (!m || +m[1] !== state.year) document.cookie = 'amc_year=' + state.year + '; Path=/; Max-Age=31536000; SameSite=Lax';
+    } catch (e) { /* cookies blocked: the server falls back to the first band and the game page corrects it */ }
+  }
   function load() {
-    try { var st = store(); return parse(st ? st.getItem(KEY) : null); } catch (e) { return empty(); }
+    try { var st = store(), s = parse(st ? st.getItem(KEY) : null); mirrorYear(s); return s; } catch (e) { return empty(); }
   }
   function save(state) {
-    try { var st = store(); if (!st) return false; st.setItem(KEY, encode(state)); return true; } catch (e) { return false; }
+    try { var st = store(); if (!st) return false; st.setItem(KEY, encode(state)); mirrorYear(state); return true; } catch (e) { return false; }
   }
   /* Sets the active year (any year, higher or lower); progress of other years is kept. Returns the state. */
   function setYear(state, year) {

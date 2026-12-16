@@ -99,4 +99,18 @@ assert.strictEqual(P.position(T, 'english/3/c'), 'Topic 3 of 3');
 assert.strictEqual(P.position(T, 'nope'), '');
 assert.strictEqual(P.position([], 'x'), '');
 
+// W8: the saved year is mirrored into the cookie amc_year (the server reads it to pick the build)
+(function () {
+  var mem = {};
+  global.localStorage = { getItem: function (k) { return k in mem ? mem[k] : null; }, setItem: function (k, v) { mem[k] = String(v); } };
+  global.document = { cookie: '' };
+  var cs = P.empty(); P.setYear(cs, 9);
+  assert.strictEqual(P.save(cs), true);
+  assert.ok(/amc_year=9; Path=\/; Max-Age=31536000; SameSite=Lax/.test(document.cookie), 'save mirrors the year');
+  document.cookie = '';
+  assert.strictEqual(P.load().year, 9);
+  assert.ok(/amc_year=9/.test(document.cookie), 'load mirrors the year');
+  delete global.localStorage; delete global.document;
+})();
+
 console.log('progress.test.js: all passed');

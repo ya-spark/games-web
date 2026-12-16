@@ -1,19 +1,20 @@
 #!/usr/bin/env bash
 # Build the web version of one game.
-#   scripts/build_game.sh <slug> [<app-dir> [out-dir]]
+#   scripts/build_game.sh <build id> [<app-dir> [out-dir]]
+# <build id> is a `slug` of games.yaml (y0, y7, y11, p1, p2): an internal build, never a public address (W8).
 # <app-dir> is a checkout of the app repo (see games.yaml); when it is left out, APPS_DIR/<repo name> is used
-# (default ../apps next to this repo). BASE_HREF overrides the served path (default /games/<slug>/; the
-# preview on the test site uses /appgames/web-<slug>/). The app is copied to a
+# (default ../apps next to this repo). BASE_HREF overrides the served path (default /_b/<id>/; the
+# preview on the test site uses /appgames/web-<id>/). The app is copied to a
 # temporary folder, the overlay for its family is copied on top, and the web bundle is built from the
-# copy: the app checkout itself is never changed. Output: dist/<slug>/ (served at /games/<slug>/).
+# copy: the app checkout itself is never changed. Output: dist/_b/<id>/ (served at /_b/<id>/; the game addresses are answered by scripts/serve-static.cjs).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-SLUG="${1:?slug, for example ember}"
+SLUG="${1:?build id, for example y0}"
 REPO="$(awk -v s="$SLUG" '$1=="-" && $2=="slug:" {cur=($3==s)} cur && $1=="app:" {print $2; exit}' "$ROOT/games.yaml")"
 [ -n "$REPO" ] || { echo "Unknown slug: $SLUG (see games.yaml)"; exit 1; }
 APP="${2:-${APPS_DIR:-$ROOT/../apps}/${REPO#*/}}"
-OUT="${3:-$ROOT/dist/$SLUG}"
-BASE_HREF="${BASE_HREF:-/games/$SLUG/}"
+OUT="${3:-$ROOT/dist/_b/$SLUG}"
+BASE_HREF="${BASE_HREF:-/_b/$SLUG/}"
 [ -f "$APP/pubspec.yaml" ] || { echo "No app checkout at $APP"; exit 1; }
 FAMILY="$(awk -v s="$SLUG" '$1=="-" && $2=="slug:" {cur=($3==s)} cur && $1=="family:" {print $2; exit}' "$ROOT/games.yaml")"
 [ -n "$FAMILY" ] || { echo "Unknown slug: $SLUG (see games.yaml)"; exit 1; }
@@ -67,7 +68,8 @@ PY
 fi
 cd "$TMP/app"
 flutter pub get >/dev/null
-flutter build web --release --no-web-resources-cdn --base-href "$BASE_HREF" -t lib/web_product/main_web.dart
+# --pwa-strategy=none: the page is served at /<game>/ while its files live under /_b/<id>/, outside the service worker's scope.
+flutter build web --release --no-web-resources-cdn --pwa-strategy=none --base-href "$BASE_HREF" -t lib/web_product/main_web.dart
 # Craft: list the app's real minigames (free or coin-locked, item types, years) for the catalog page.
 if [ "$FAMILY" = craft ] && [ -f "$TMP/app/test/web_minigames_test.dart" ]; then
   MINIGAMES_OUT="$TMP/app/build/web/minigames.json" flutter test test/web_minigames_test.dart >/dev/null 2>&1 \
@@ -92,7 +94,10 @@ fi
 # The page <title> keeps the game name. A game without a #loading block gets one (warning). Never fails the build.
 python3 "$ROOT/scripts/loading_logo.py" "$TMP/app/build/web/index.html" "$ROOT/site/art/brand/logo-vertical-dark.svg" \
   || echo "WARNING: could not set the logo on the loading screen of $SLUG; the app's own loading block stays"
-# build-info.json: which commits this build came from (served at <base>/build-info.json and shown on the /games/ index).
+# Names: the app's own page title, social tags and manifest carry the store app's name (W8: the web shows games only).
+# The server sets the real per-game title at serve time; here the build gets the brand, so no build shows an app name.
+python3 "$ROOT/scripts/web_names.py" "$TMP/app/build/web" || echo "WARNING: could not neutralise the app name in $SLUG"
+# build-info.json: which commits this build came from (served at <base>/build-info.json).
 CONTENT_SHA="$(git -C "${GAME_CONTENT_DIR:-$ROOT/../game-content}" rev-parse HEAD 2>/dev/null || echo unknown)"
 printf '{"slug":"%s","app":"%s","appCommit":"%s","gamesCommit":"%s","gamesWebCommit":"%s","contentCommit":"%s","builtAt":"%s"}\n' \
   "$SLUG" "$REPO" "$APP_SHA" "$FACTORY_SHA" "$WEB_SHA" "$CONTENT_SHA" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > build/web/build-info.json

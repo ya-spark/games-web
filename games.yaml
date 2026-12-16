@@ -1,32 +1,40 @@
-# The web versions of the games: one entry per game. The public URL is /games/<slug>/ and the folder is
-# games/<slug>/. `app` is the repo the game's code comes from, `ref` the pinned commit (filled in by the
-# build workflow), `family` picks the overlay under overlay/. Slugs are provisional until the owner's
-# name checks pass; renaming one is a change in this file only. `live: true` = the game has a build on the site and
-# is listed on the catalog page; set it when a game is first deployed by hand. Repo names follow the audience (owner, 2026-11-15):
-# scout (Years 0-6) is in game-craft-preteen, ranger (Years 7-10) in game-craft-lowteen.
+# The web builds: one entry per BUILD (not per game). A build is an internal copy of an app's web bundle; the public
+# address is the game (/memory-match/, /sudoku/, /learn/), never the build (W8, owner 2026-12-16). The server
+# (scripts/serve-static.cjs, driven by routes.json from scripts/make_catalog.py) answers a game address with the index
+# of the right build: the learning games by the visitor's year (cookie amc_year), the puzzle games by their fixed build.
+# `slug` is the build id; it is built to /_b/<slug>/ and never shown to players. `legacy` is the old public address of the
+# build (/scout/ ...): it redirects to the new address and its build-info.json keeps answering. `app` is the repo the
+# code comes from, `family` picks the overlay under overlay/, `live: true` = the build is on the site and listed.
+# Years bands (learning builds): y0 = Foundation to Year 6, y7 = Years 7 to 10, y11 = Years 11 and 12. Repo names follow the
+# audience (owner, 2026-11-15). `title` is internal.
 games:
-  - slug: ember
+  - slug: p1
+    legacy: ember
     live: true
-    title: Mind Ember
+    title: Puzzle games 1
     app: ya-spark/game-mind-1
     family: mind
-  - slug: presto
+  - slug: p2
+    legacy: presto
     live: true
-    title: Mind Presto
+    title: Puzzle games 2
     app: ya-spark/game-mind-9
     family: mind
-  - slug: scout
+  - slug: y0
+    legacy: scout
     live: true
-    title: Craft Scout
+    title: Learning games Years 0 to 6
     app: ya-spark/game-craft-preteen
     family: craft
-  - slug: ranger
+  - slug: y7
+    legacy: ranger
     live: true
-    title: Craft Ranger
+    title: Learning games Years 7 to 10
     app: ya-spark/game-craft-lowteen
     family: craft
-  - slug: champion
+  - slug: y11
+    legacy: champion
     live: true
-    title: Craft Champion
+    title: Learning games Years 11 and 12
     app: ya-spark/game-craft_highteen
     family: craft

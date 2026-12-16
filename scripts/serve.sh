@@ -18,4 +18,10 @@ if [ -z "${NO_OPEN:-}" ]; then
     elif command -v open >/dev/null 2>&1; then open "$URL"
     fi ) >/dev/null 2>&1 &
 fi
+# The game addresses (/memory-match/, /learn/) are answered by the studio's router (W8); without it (a checkout of
+# games-web alone) the builds are only reachable at /_b/<id>/.
+ROUTER="$ROOT_DIR/../scripts/serve-static.cjs"
+if [ -f "$ROUTER" ] && command -v node >/dev/null 2>&1; then
+  exec env SERVE_PATH="$DIST_DIR" SERVE_PORT="$PORT" SERVE_HOST="$HOST" node "$ROUTER"
+fi
 exec python3 -m http.server "$PORT" --bind "$HOST" --directory "$DIST_DIR"

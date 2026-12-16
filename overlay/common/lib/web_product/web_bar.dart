@@ -150,7 +150,7 @@ class GameMenuButton extends StatelessWidget {
             child: ListTile(
               dense: true,
               title: Text(games[i].title),
-              subtitle: Text(games[i].isCraft ? games[i].from : 'Puzzle, ${games[i].from}'),
+              subtitle: Text(games[i].isCraft ? 'Maths and English' : 'Puzzle'),
               selected: games[i].slug == currentSlug && games[i].gameId == currentGameId,
             ),
           ),
@@ -378,7 +378,7 @@ class _CatalogGameMenuState extends State<CatalogGameMenu> {
   }
 }
 
-/// The slug of this build, from the address (`/games/scout/` or locally `/scout/`).
+/// The address of this page: its last path segment (`/memory-match/` gives `memory-match`, `/learn/` gives `learn`).
 String currentWebSlug() {
   final segs = [for (final s in Uri.base.pathSegments) if (s.isNotEmpty && !s.contains('.')) s];
   return segs.isEmpty ? '' : segs.last;

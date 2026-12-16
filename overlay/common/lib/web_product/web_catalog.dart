@@ -134,21 +134,21 @@ class WebCatalog {
 
 Future<WebCatalog?> loadWebCatalog() async {
   try {
-    final text = await fetchText('../catalog.json');
+    final text = await fetchText('/catalog.json');
     return text == null ? null : WebCatalog.fromJson(jsonDecode(text));
   } on Object {
     return null;
   }
 }
 
-/// The address of a game in its own build, relative to the current build (`../<slug>/#/...`).
+/// The public address of a game: `/<slug>/#/...` (the slug of a catalog game is its address; the server picks the build).
 String webGameUrl(CatalogGame g, {String? subject, int? year, String? topic}) {
   final tail = (subject != null && year != null && topic != null) ? '/$subject/$year/$topic' : '';
-  return g.isCraft ? '../${g.slug}/#/play/${g.gameId}$tail' : '../${g.slug}/#/game/${g.gameId}';
+  return g.isCraft ? '/${g.slug}/#/play/${g.gameId}$tail' : '/${g.slug}/#/game/${g.gameId}';
 }
 
-/// The address of Learn in the Craft build [slug].
+/// The address of Learn (the Quick quiz): `/learn/`. [slug] is not used any more (kept so callers do not change).
 String webLearnUrl(String slug, {String? subject, int? year, String? topic}) {
   final tail = (subject != null && year != null && topic != null) ? '/$subject/$year/$topic' : '';
-  return '../$slug/#/learn$tail';
+  return '/learn/#/learn$tail';
 }
