@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import 'web_catalog.dart';
 import 'web_platform.dart';
+import 'topic_art.dart';
 import 'web_state_model.dart';
 
 /// One colour per bar button, so each is easy to tell apart.
@@ -35,8 +36,12 @@ ButtonStyle barButtonStyle(Color color) => FilledButton.styleFrom(
 
 /// A bar button: icon, label, own colour.
 class BarButton extends StatelessWidget {
-  const BarButton({super.key, required this.color, required this.icon, required this.label, required this.onPressed});
+  const BarButton(
+      {super.key, required this.color, required this.icon, required this.label, required this.onPressed, this.leading});
   final Color color;
+
+  /// Replaces the icon (for example a topic's own art).
+  final Widget? leading;
   final IconData icon;
   final String label;
   final VoidCallback? onPressed;
@@ -47,7 +52,7 @@ class BarButton extends StatelessWidget {
         child: FilledButton.icon(
           onPressed: onPressed,
           style: barButtonStyle(color),
-          icon: Icon(icon, size: 18),
+          icon: leading ?? Icon(icon, size: 18),
           label: Text(label, overflow: TextOverflow.ellipsis),
         ),
       );
@@ -223,6 +228,7 @@ class TopicButton extends StatelessWidget {
                   ),
                 ),
         icon: Icons.list_alt,
+        leading: current != null && TopicArt.has(current!.id) ? TopicArt(current!.id, size: 24) : null,
         label: label ?? current?.title ?? 'Topic',
       );
 }
@@ -274,11 +280,16 @@ class TopicSheet extends StatelessWidget {
     return ListTile(
       key: Key('web.topic.${t.id}'),
       selected: t.key == current?.key,
-      leading: Icon(known
-          ? Icons.check_circle
-          : status == TopicStatus.practising
-              ? Icons.timelapse
-              : Icons.radio_button_unchecked),
+      leading: TopicArt.has(t.id)
+          ? Stack(clipBehavior: Clip.none, children: [
+              TopicArt(t.id, size: 36),
+              if (known) const Positioned(right: -4, bottom: -4, child: Icon(Icons.check_circle, size: 16, color: Color(0xFF2E7D32))),
+            ])
+          : Icon(known
+              ? Icons.check_circle
+              : status == TopicStatus.practising
+                  ? Icons.timelapse
+                  : Icons.radio_button_unchecked),
       title: Text(t.title),
       subtitle: Text(known
           ? 'You know this'

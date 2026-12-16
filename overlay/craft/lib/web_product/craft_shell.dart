@@ -18,6 +18,7 @@ import 'web_link.dart';
 import 'web_platform.dart';
 import 'web_rules.dart';
 import 'web_state.dart';
+import 'topic_art.dart';
 import 'web_state_model.dart';
 
 /// What the address asks for. `#/learn` with optional subject, year and topic is Learn (the Quick quiz now),
@@ -645,6 +646,7 @@ class _CraftShellState extends State<CraftShell> {
                   key: Key('web.supported.${o.subject}.${o.id}'),
                   label: o.title,
                   note: _subjectLabel(o.subject),
+                  art: TopicArt.has(o.id) ? o.id : null,
                   semantics: 'Play ${u.game.title} on ${o.title}, ${_subjectLabel(o.subject)}',
                   onTap: () => _begin(u.game.id, topic: o),
                   shortcut: nextKey(() => _begin(u.game.id, topic: o)),
@@ -781,8 +783,11 @@ class _Centered extends StatelessWidget {
 /// A compact button for a topic or a year: at least 44 dp high, focusable (Tab, Enter, Space) with a visible focus ring.
 class _ChoiceTile extends StatelessWidget {
   const _ChoiceTile(
-      {super.key, required this.label, required this.semantics, required this.onTap, this.note, this.shortcut});
+      {super.key, required this.label, required this.semantics, required this.onTap, this.note, this.shortcut, this.art});
   final String? shortcut;
+
+  /// A topic id with its own art (shown before the label), or null.
+  final String? art;
   final String label;
   final String? note;
   final String semantics;
@@ -815,6 +820,7 @@ class _ChoiceTile extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     if (shortcut != null) ...[_KeyBadge(shortcut!), const SizedBox(width: 8)],
+                    if (art != null) ...[TopicArt(art!, size: 30), const SizedBox(width: 8)],
                     Flexible(child: Text(label, maxLines: 2, overflow: TextOverflow.ellipsis)),
                     if (note != null) ...[
                       const SizedBox(width: 8),
