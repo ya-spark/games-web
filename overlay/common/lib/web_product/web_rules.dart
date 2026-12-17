@@ -205,6 +205,7 @@ class _RulesGateState extends State<RulesGate> {
             ),
             TextButton(
               key: const Key('web.rules.bannerMore'),
+              style: TextButton.styleFrom(foregroundColor: scheme.onSecondaryContainer),
               onPressed: () {
                 _dismiss();
                 showWebRules(context, widget.gameId);
@@ -215,6 +216,7 @@ class _RulesGateState extends State<RulesGate> {
               key: const Key('web.rules.bannerClose'),
               tooltip: 'Close',
               iconSize: 18,
+              color: scheme.onSecondaryContainer,
               onPressed: _dismiss,
               icon: const Icon(Icons.close),
             ),
