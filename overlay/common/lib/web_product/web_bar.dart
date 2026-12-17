@@ -37,7 +37,16 @@ ButtonStyle barButtonStyle(Color color) => FilledButton.styleFrom(
 /// A bar button: icon, label, own colour.
 class BarButton extends StatelessWidget {
   const BarButton(
-      {super.key, required this.color, required this.icon, required this.label, required this.onPressed, this.leading});
+      {super.key,
+      required this.color,
+      required this.icon,
+      required this.label,
+      required this.onPressed,
+      this.leading,
+      this.dot = false});
+
+  /// A small dot on the icon (for example "Lesson updated").
+  final bool dot;
   final Color color;
 
   /// Replaces the icon (for example a topic's own art).
@@ -52,7 +61,7 @@ class BarButton extends StatelessWidget {
         child: FilledButton.icon(
           onPressed: onPressed,
           style: barButtonStyle(color),
-          icon: leading ?? Icon(icon, size: 18),
+          icon: leading ?? (dot ? Badge(smallSize: 9, child: Icon(icon, size: 18)) : Icon(icon, size: 18)),
           label: Text(label, overflow: TextOverflow.ellipsis),
         ),
       );
@@ -196,6 +205,9 @@ class TopicButton extends StatelessWidget {
     required this.onOpen,
     required this.onToggleKnown,
     this.label,
+    this.lessonKeys = const {},
+    this.updatedKeys = const {},
+    this.onLesson,
   });
   final List<TopicRef> topics;
   final WebState state;
@@ -203,6 +215,12 @@ class TopicButton extends StatelessWidget {
   final ValueChanged<TopicRef> onOpen;
   final ValueChanged<TopicRef> onToggleKnown;
   final String? label;
+
+  /// Topic keys that have a lesson, those among them whose lesson changed since it was read, and what the small
+  /// Lesson button of a row does (opens the topic page).
+  final Set<String> lessonKeys;
+  final Set<String> updatedKeys;
+  final ValueChanged<TopicRef>? onLesson;
 
   @override
   Widget build(BuildContext context) => BarButton(
@@ -225,6 +243,14 @@ class TopicButton extends StatelessWidget {
                       Navigator.of(ctx).pop();
                       onToggleKnown(t);
                     },
+                    lessonKeys: lessonKeys,
+                    updatedKeys: updatedKeys,
+                    onLesson: onLesson == null
+                        ? null
+                        : (t) {
+                            Navigator.of(ctx).pop();
+                            onLesson!(t);
+                          },
                   ),
                 ),
         icon: Icons.list_alt,
@@ -241,12 +267,18 @@ class TopicSheet extends StatelessWidget {
     required this.current,
     required this.onOpen,
     required this.onToggleKnown,
+    this.lessonKeys = const {},
+    this.updatedKeys = const {},
+    this.onLesson,
   });
   final List<TopicRef> topics;
   final WebState state;
   final TopicRef? current;
   final ValueChanged<TopicRef> onOpen;
   final ValueChanged<TopicRef> onToggleKnown;
+  final Set<String> lessonKeys;
+  final Set<String> updatedKeys;
+  final ValueChanged<TopicRef>? onLesson;
 
   static String _cap(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
 
@@ -296,10 +328,24 @@ class TopicSheet extends StatelessWidget {
           : status == TopicStatus.practising
               ? 'Practising'
               : 'New'),
-      trailing: TextButton(
-        key: Key('web.known.${t.id}'),
-        onPressed: () => onToggleKnown(t),
-        child: Text(known ? 'Undo' : 'I know this'),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (onLesson != null && lessonKeys.contains(t.key))
+            IconButton(
+              key: Key('web.lesson.${t.id}'),
+              tooltip: updatedKeys.contains(t.key) ? 'Lesson, updated' : 'Lesson',
+              onPressed: () => onLesson!(t),
+              icon: updatedKeys.contains(t.key)
+                  ? Badge(smallSize: 9, child: const Icon(Icons.auto_stories_outlined))
+                  : const Icon(Icons.auto_stories_outlined),
+            ),
+          TextButton(
+            key: Key('web.known.${t.id}'),
+            onPressed: () => onToggleKnown(t),
+            child: Text(known ? 'Undo' : 'I know this'),
+          ),
+        ],
       ),
       onTap: () => onOpen(t),
     );

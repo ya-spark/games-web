@@ -218,6 +218,115 @@ void main() {
       expect(find.text('Question 1 of 4'), findsOneWidget);
     });
 
+    testWidgets('topic page link: Read the lesson and Start the questions', (tester) async {
+      final state = WebState()..lessons['maths/3/alpha'] = LessonMark(seen: 2);
+      await _pump(tester, state, year: 3,
+          launch: const WebLinkLaunch(topicPage: true, subject: 'maths', year: 3, topic: 'alpha'), lessonFor: _alphaLesson);
+      await _settle(tester);
+      expect(find.byKey(const Key('topic.page')), findsOneWidget);
+      expect(find.text('Alpha topic'), findsWidgets);
+      expect(find.textContaining('Read the lesson (about 2 min)'), findsOneWidget);
+      expect(find.byKey(const Key('lesson.updated')), findsNothing);
+      await tester.tap(find.byKey(const Key('topic.start')));
+      await _settle(tester);
+      expect(find.byKey(const Key('topic.page')), findsNothing);
+      expect(find.byKey(const Key('quiz.screen')), findsOneWidget);
+    });
+
+    testWidgets('topic page: reading the lesson to the end is remembered and starts the questions', (tester) async {
+      final state = WebState()..lessons['maths/3/alpha'] = LessonMark(seen: 1);
+      await _pump(tester, state, year: 3,
+          launch: const WebLinkLaunch(topicPage: true, subject: 'maths', year: 3, topic: 'alpha'), lessonFor: _alphaLesson);
+      await _settle(tester);
+      // version 2 is newer than the 1 that was read: the page says so
+      expect(find.byKey(const Key('lesson.updated')), findsOneWidget);
+      expect(find.text('Lesson updated'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('topic.read')));
+      await _settle(tester);
+      expect(find.byKey(const Key('lesson.screen')), findsOneWidget);
+      for (var i = 0; i < 8 && tester.any(find.byKey(const Key('lesson.next'))); i++) {
+        await tester.tap(find.byKey(const Key('lesson.next')));
+        await _settle(tester);
+      }
+      await tester.tap(find.byKey(const Key('lesson.try')));
+      await _settle(tester);
+      expect(state.lessons['maths/3/alpha']!.seen, 2); // the dot is gone now
+      expect(find.text('Question 1 of 4'), findsOneWidget);
+    });
+
+    testWidgets('the Lesson button shows a dot when the lesson changed since it was read', (tester) async {
+      final state = WebState()..lessons['maths/3/alpha'] = LessonMark(seen: 1);
+      await _pump(tester, state, year: 3, lessonFor: _alphaLesson);
+      await _settle(tester);
+      expect(find.descendant(of: find.byKey(const Key('web.bar.lesson')), matching: find.byType(Badge)), findsOneWidget);
+      final fresh = WebState()..lessons['maths/3/alpha'] = LessonMark(seen: 2);
+      await _pump(tester, fresh, year: 3, lessonFor: _alphaLesson);
+      await _settle(tester);
+      expect(find.descendant(of: find.byKey(const Key('web.bar.lesson')), matching: find.byType(Badge)), findsNothing);
+    });
+
+    testWidgets('the topic list marks topics with a lesson and its Lesson button opens the topic page', (tester) async {
+      final state = WebState()..lessons['maths/3/alpha'] = LessonMark(seen: 2);
+      await _pump(tester, state, year: 3, lessonFor: _alphaLesson);
+      await _settle(tester);
+      await tester.ensureVisible(find.byKey(const Key('web.bar.topic')));
+      await tester.tap(find.byKey(const Key('web.bar.topic')));
+      await _settle(tester);
+      expect(find.byKey(const Key('web.lesson.alpha')), findsOneWidget);
+      expect(find.byKey(const Key('web.lesson.beta')), findsNothing);
+      await tester.tap(find.byKey(const Key('web.lesson.alpha')));
+      await _settle(tester);
+      expect(find.byKey(const Key('topic.page')), findsOneWidget);
+    });
+
+    testWidgets('a round under 60 percent offers Read the lesson again; at 60 percent or more it does not', (tester) async {
+      Future<void> dismissRules() async {
+        if (tester.any(find.textContaining('Got it'))) {
+          await tester.tap(find.textContaining('Got it'));
+          await _settle(tester);
+        }
+      }
+
+      Future<void> play(List<bool> right) async {
+        await dismissRules();
+        for (final r in right) {
+          await tester.tap(find.byKey(Key('quiz.option.${r ? 0 : 1}')));
+          await tester.pump();
+          await tester.tap(find.byKey(const Key('quiz.next')));
+          await tester.pump();
+        }
+      }
+
+      final state = WebState()..lessons['maths/3/alpha'] = LessonMark(seen: 2);
+      await _pump(tester, state, year: 3, lessonFor: _alphaLesson);
+      await _settle(tester);
+      // a lesson read to the end asks 4 questions through the last card; this round has the default 10 (capped by the pool of 6)
+      final total = int.parse(RegExp(r'of (\d+)').firstMatch(tester.widget<Text>(find.textContaining('Question 1 of')).data!)!.group(1)!);
+      await play([for (var i = 0; i < total; i++) false]);
+      expect(find.byKey(const Key('quiz.summary')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('quiz.next'))); // Done
+      await _settle(tester);
+      expect(find.text('Round finished'), findsOneWidget);
+      expect(find.byKey(const Key('quiz.readAgain')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('quiz.readAgain')));
+      await _settle(tester);
+      expect(find.byKey(const Key('lesson.screen')), findsOneWidget);
+      expect(find.text('Back to questions'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('lesson.skip')));
+      await _settle(tester);
+      expect(find.text('Round finished'), findsOneWidget); // back on the result, nothing lost
+
+      final state2 = WebState()..lessons['maths/3/alpha'] = LessonMark(seen: 2);
+      await tester.pumpWidget(const SizedBox()); // a fresh shell
+      await _pump(tester, state2, year: 3, lessonFor: _alphaLesson);
+      await _settle(tester);
+      await play([for (var i = 0; i < total; i++) true]);
+      await tester.tap(find.byKey(const Key('quiz.next')));
+      await _settle(tester);
+      expect(find.text('Round finished'), findsOneWidget);
+      expect(find.byKey(const Key('quiz.readAgain')), findsNothing);
+    });
+
     testWidgets('lesson state survives a save and a read, and old saves have none', (tester) async {
       expect(WebState.parse('{"v":1,"year":3}').lessons, isEmpty);
       final s = WebState()..lessons['a/1/b'] = LessonMark(seen: 1, skipped: true, last: 2);

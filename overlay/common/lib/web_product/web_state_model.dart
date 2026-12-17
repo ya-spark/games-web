@@ -31,6 +31,9 @@ class LessonMark {
   bool skipped;
   int last;
   bool get opensFirst => seen == 0 && !skipped;
+
+  /// Read to the end before, and the lesson has changed since: a small "Lesson updated" dot (it never forces it open).
+  bool updatedFor(int version) => seen > 0 && version > seen;
 }
 
 /// A topic of the active year, in teaching order.
