@@ -12,9 +12,8 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
   :root { --bg:#0B1020; --sky:#0F1733; --ink:#EEF2FF; --muted:#A9B4D0; --line:#35416A; --dim:#4A5788; --glow:#FFD86B; --half:#7AB2FF; --focus:#FFC24D; --surface:#151C33; }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
-  html, body { height: 100%; }
-  /* B-14: the page fills the window and never scrolls on a laptop (the sky takes the room that is left). */
-  body { display: flex; flex-direction: column; overflow-x: hidden; margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  /* The sky has its own height; the games list below it scrolls with the page. */
+  body { display: flex; flex-direction: column; min-height: 100vh; overflow-x: hidden; margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   a { color: inherit; }
   :focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -22,13 +21,13 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
   header a.back { color: #fff; text-decoration: none; font-weight: 600; padding: 8px 12px; border-radius: 10px; border: 1px solid #7C8FD6; }
   header h1 { font-size: 1.15rem; margin: 0; flex: 1; }
   header select { background: #1E2745; color: #fff; border: 1px solid #7C8FD6; border-radius: 10px; padding: 8px 10px; }
-  main { max-width: 1000px; width: 100%; margin: 0 auto; padding: 10px 16px; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  main { max-width: 1000px; width: 100%; margin: 0 auto; padding: 10px 16px 32px; flex: 1; display: flex; flex-direction: column; }
   .sum { color: var(--muted); margin: 0 0 6px; }
   .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 0 0 8px; padding: 0; list-style: none; color: var(--muted); font-size: .9rem; }
   .legend span { display: inline-block; width: 14px; height: 14px; border-radius: 50%; margin-right: 6px; vertical-align: -2px; border: 2px solid var(--dim); }
   .legend .k { background: var(--glow); border-color: var(--glow); box-shadow: 0 0 8px var(--glow); }
   .legend .p { background: linear-gradient(90deg, var(--half) 50%, transparent 50%); border-color: var(--half); }
-  .sky { background: radial-gradient(900px 500px at 30% 0, #1B2A5E 0, var(--sky) 70%); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; flex: 1 1 auto; min-height: 220px; display: flex; }
+  .sky { background: radial-gradient(900px 500px at 30% 0, #1B2A5E 0, var(--sky) 70%); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; flex: none; height: clamp(260px, 52vh, 520px); display: flex; }
   svg { display: block; width: 100%; height: 100%; }
   .edge { stroke: var(--dim); stroke-width: 1.5; opacity: .7; }
   .edge.lit { stroke: var(--glow); opacity: .9; }
@@ -39,6 +38,21 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
   .star.known circle.halo { fill: var(--glow); opacity: .25; }
   .star text { fill: var(--ink); font-size: 13px; text-anchor: middle; pointer-events: none; }
   .star:hover circle.core, .star a:focus-visible circle.core { stroke: #fff; }
+  .games h2 { font-size: 1.25rem; margin: 22px 0 4px; }
+  .games > p { margin: 0 0 12px; color: var(--muted); font-size: .95rem; }
+  .gl { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+  .gl details { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; }
+  .gl summary { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 8px 14px; cursor: pointer; list-style: none; }
+  .gl summary::-webkit-details-marker { display: none; }
+  .gl .nm { flex: 1; font-weight: 700; overflow-wrap: anywhere; }
+  .gl .ct { color: var(--glow); font-weight: 800; white-space: nowrap; }
+  .gl .ct small { color: var(--muted); font-weight: 600; }
+  .gl .body { padding: 0 14px 12px; }
+  .gl .body ul { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 2px; }
+  .gl .body li { display: flex; gap: 8px; align-items: baseline; font-size: .92rem; color: var(--muted); }
+  .gl .body li.known { color: var(--ink); } .gl .body li i { font-style: normal; width: 1.2em; text-align: center; color: var(--glow); }
+  .gl .body li.practising i { color: var(--half); } .gl .body li.fresh i { color: var(--dim); }
+  .gl .play { display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border-radius: 999px; background: var(--glow); color: #1a1a1a; font-weight: 800; text-decoration: none; }
   .row { font-size: .95rem; color: var(--muted); margin: 12px 0 0; }
   .note { margin: 8px 0 0; color: var(--muted); font-size: .9rem; }
   @media (prefers-reduced-motion: no-preference) { .star.known circle.halo { animation: tw 3s ease-in-out infinite; } @keyframes tw { 50% { opacity: .4; } } }
@@ -46,7 +60,7 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
 </head>
 <body>
 <header>
-  <a class="back" href="./">Games</a>
+  <a class="back" href="/">All games</a>
   <h1>My stars</h1>
   <label class="sr" for="yr">Year</label>
   <select id="yr"></select>
@@ -59,6 +73,11 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
   </ul>
   <div class="sky"><svg id="sky" viewBox="0 0 960 560" role="group" aria-label="Constellation of topics"></svg></div>
   <p class="note">Stars are saved only in this browser. If you clear your browser data, they start again.</p>
+  <section class="games" aria-labelledby="gamesH">
+    <h2 id="gamesH">Stars in each game</h2>
+    <p id="gamesSub">Open a game to see the topics it plays and which stars are lit.</p>
+    <ul class="gl" id="gl"></ul>
+  </section>
 </main>
 <script src="_site/progress.js"></script>
 <script>
@@ -132,16 +151,57 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
     $('sum').textContent = msg; $('status').textContent = msg;
   }
 
+  var SYM = { known: '\u2605', practising: '\u25D0', fresh: '\u2606' };
+  function gameTopicsOf(g, y) {
+    var all = topicsOf(y), p = g.playable;
+    if (g.kind === 'craft' && p && typeof p === 'object') {
+      var ok = Array.isArray(p[String(y)]) ? p[String(y)] : [];
+      return all.filter(function (t) { return ok.indexOf(t.key) >= 0; });
+    }
+    return all;
+  }
+  function enc(x) { return encodeURIComponent(String(x)); }
+  function drawGames() {
+    var ul = $('gl'), y = st.year;
+    while (ul.firstChild) ul.removeChild(ul.firstChild);
+    if (typeof y !== 'number') { $('gamesSub').textContent = 'Choose a year above to see the stars of each game.'; return; }
+    var rows = (cat.games || []).filter(function (g) { return g.kind === 'craft' && typeof g.link === 'string'; })
+      .map(function (g) { return { g: g, list: gameTopicsOf(g, y) }; }).filter(function (r) { return r.list.length; });
+    $('gamesSub').textContent = rows.length ? 'Open a game to see the topics it plays and which stars are lit for ' + yearName(y) + '.' : 'No game has topics for this year yet.';
+    rows.forEach(function (r) {
+      var known = r.list.filter(function (t) { return P.statusOf(st, t.key) === 'known'; }).length;
+      var li = document.createElement('li'), d = document.createElement('details'), sm = document.createElement('summary');
+      var nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = r.g.title;
+      var ct = document.createElement('span'); ct.className = 'ct'; ct.appendChild(document.createTextNode('\u2605 ' + known + ' '));
+      var sl = document.createElement('small'); sl.textContent = 'of ' + r.list.length; ct.appendChild(sl);
+      sm.appendChild(nm); sm.appendChild(ct); d.appendChild(sm);
+      var body = document.createElement('div'); body.className = 'body';
+      var tl = document.createElement('ul'), next = null;
+      r.list.forEach(function (t) {
+        var s = P.statusOf(st, t.key), it = document.createElement('li'); it.className = s;
+        var ic = document.createElement('i'); ic.textContent = SYM[s] || SYM.fresh; ic.setAttribute('aria-hidden', 'true');
+        var tx = document.createElement('span'); tx.textContent = (t.title || t.name || t.topic) + (s === 'known' ? ' (known)' : s === 'practising' ? ' (practising)' : '');
+        it.appendChild(ic); it.appendChild(tx); tl.appendChild(it);
+        if (!next && s !== 'known') next = t;
+      });
+      body.appendChild(tl);
+      var a = document.createElement('a'); a.className = 'play';
+      a.href = r.g.link + (next ? '/' + enc(next.subject) + '/' + y + '/' + enc(next.topic) : '');
+      a.textContent = 'Play ' + r.g.title; body.appendChild(a);
+      d.appendChild(body); li.appendChild(d); ul.appendChild(li);
+    });
+  }
+
   function years() {
     var sel = $('yr'), ys = Object.keys(cat.years || {}).map(Number).filter(P.validYear).sort(function (a, b) { return a - b; });
     ys.forEach(function (y) { var o = document.createElement('option'); o.value = y; o.textContent = yearName(y); sel.appendChild(o); });
     if (typeof st.year !== 'number' && ys.length) st.year = ys[0];
     sel.value = String(st.year);
-    sel.addEventListener('change', function () { P.setYear(st, Number(sel.value)); P.save(st); draw(); });
+    sel.addEventListener('change', function () { P.setYear(st, Number(sel.value)); P.save(st); draw(); drawGames(); });
   }
 
   fetch('catalog.json', { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw new Error('http'); return r.json(); })
-    .then(function (d) { cat = d; years(); draw(); })
+    .then(function (d) { cat = d; years(); draw(); drawGames(); })
     .catch(function () { $('sum').textContent = 'Could not load your stars. Check your connection and reload.'; });
 })();
 </script>

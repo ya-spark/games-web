@@ -128,6 +128,32 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
   .panel p { margin: 0 0 12px; color: var(--muted); }
   .panel p:last-child { margin-bottom: 0; }
 
+
+  /* One-tap hero (B-20 point 1) and the friendly year question */
+  .hero { display: grid; grid-template-columns: 112px 1fr; gap: 4px 16px; align-items: center; text-decoration: none; background: var(--surface); border: 2px solid var(--accent); border-radius: 24px; padding: 14px; box-shadow: var(--shadow); }
+  .hero .media { grid-row: 1 / span 2; border-radius: 18px; aspect-ratio: 1; }
+  .hero .media.fallback img.tileart { width: 64px; height: 64px; }
+  .hero .hb { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .hero .kick { font-size: .8125rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--accent); }
+  .hero .hl { font-size: 1.4rem; line-height: 1.2; font-weight: 800; overflow-wrap: anywhere; }
+  .hero .go { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 56px; margin-top: 8px; border-radius: 18px; background: var(--accent); color: var(--accent-ink); font-size: 1.25rem; font-weight: 800; }
+  @media (min-width: 640px) {
+    .hero { grid-template-columns: 160px 1fr auto; padding: 18px 22px; }
+    .hero .media { grid-row: 1; }
+    .hero .go { grid-column: auto; margin-top: 0; padding: 0 36px; min-height: 64px; font-size: 1.4rem; }
+  }
+  @media (hover: hover) { .hero:hover { transform: translateY(-2px); box-shadow: var(--shadow-up); } .hero:hover .go { filter: brightness(1.08); } }
+  .hero:active { transform: scale(.99); }
+  .yask { margin-top: 16px; background: var(--surface); border: 2px solid var(--line); border-radius: 20px; padding: 14px 16px; }
+  .yask p { margin: 0 0 10px; }
+  .yask p b { font-size: 1.05rem; }
+  .yask p span { display: block; color: var(--muted); font-size: .95rem; }
+  .yask .yrs { grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); }
+  .yask .skipq { margin-top: 10px; min-height: 44px; border: 0; background: none; color: var(--muted); font-weight: 700; text-decoration: underline; padding: 0 8px; }
+  a.chipbtn { text-decoration: none; }
+  #starsbtn { order: 4; } #learnbtn { order: 5; }
+  @media (min-width: 900px) { #starsbtn { order: 3; } #yearbtn { order: 3; } #learnbtn { order: 4; } }
+
   /* Year dialog */
   .scrim { position: fixed; inset: 0; z-index: 50; background: rgba(8,12,30,.62); display: grid; place-items: center; padding: 16px; overflow-y: auto; }
   .dlg { background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 24px; box-shadow: var(--shadow-up); width: 100%; max-width: 440px; max-height: 100%; overflow-y: auto; padding: 20px 16px 16px; }
@@ -154,7 +180,7 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
 
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
-    .tile:hover, .tile:active, .learnbtn:active, .chipbtn:active, .btn:active, .yrs button:active { transform: none !important; }
+    .tile:hover, .tile:active, .hero:hover, .hero:active, .learnbtn:active, .chipbtn:active, .btn:active, .yrs button:active { transform: none !important; }
   }
   @media (forced-colors: active) {
     .tile, .btn, .icon-btn, .chipbtn, .learnbtn, .yrs button, .dlg { border: 2px solid ButtonText; }
@@ -173,6 +199,8 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
     <symbol id="i-gamepad" viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="11" rx="5.5"/><path d="M7 10.5v4M5 12.5h4M15.5 11.5h.01M18 13.5h.01"/></symbol>
     <symbol id="i-book" viewBox="0 0 24 24"><path d="M2 5h6a4 4 0 0 1 4 4v11a3 3 0 0 0-3-3H2zM22 5h-6a4 4 0 0 0-4 4v11a3 3 0 0 1 3-3h7z"/></symbol>
     <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
     <symbol id="i-warning" viewBox="0 0 24 24"><path d="M12 3L2 20h20zM12 10v4M12 17.5h.01"/></symbol>
     <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 6M20 4v7h-7"/></symbol>
@@ -191,6 +219,7 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
       <button class="xbtn" id="qclear" type="button" aria-label="Clear search" hidden><svg class="i" width="24" height="24" aria-hidden="true" focusable="false"><use href="#i-x"/></svg></button>
     </div>
     <button class="chipbtn" id="yearbtn" type="button" aria-haspopup="dialog" disabled><span id="yeartxt">Choose year</span><svg class="i" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-chevron"/></svg></button>
+    <a class="chipbtn" id="starsbtn" href="trail.html"><svg class="i" width="20" height="20" aria-hidden="true" focusable="false"><use href="#i-star"/></svg>My stars</a>
     <button class="learnbtn" id="learnbtn" type="button" disabled><svg class="i" width="22" height="22" aria-hidden="true" focusable="false"><use href="#i-book"/></svg>Learn</button>
     <span class="theme-w"><button class="icon-btn" id="theme" type="button" aria-label="Switch theme"></button></span>
   </div>
@@ -215,6 +244,14 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
       <p id="emptyP"></p>
       <button class="btn" id="emptyBtn" type="button">Try again</button>
     </div>
+
+    <section id="hero" aria-label="Play now" hidden><a class="hero" id="heroLink" href="#"></a></section>
+
+    <section id="yask" class="yask" aria-labelledby="yaskH" hidden>
+      <p><b id="yaskH">Which year are you in?</b><span>The games then start at the right topics for you. You can change it any time.</span></p>
+      <div class="yrs" id="yaskYrs" role="group" aria-labelledby="yaskH"></div>
+      <button class="skipq" id="yaskSkip" type="button">Not now</button>
+    </section>
 
     <div id="games">
       <section id="craft" aria-labelledby="craftH">
@@ -324,14 +361,31 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
     return all;
   }
   /* False only for a Craft game known to have nothing to play in the chosen year (no year chosen: shown). */
+  function playsIn(g, y) {
+    if (g.kind !== 'craft' || typeof y !== 'number' || !g.playable || typeof g.playable !== 'object') return true;
+    return gameTopics(g, y).length > 0;
+  }
+  /* B-20 point 2: with a chosen year the game must have content for it; with none chosen, content in any year. */
   function playsNow(g) {
-    if (g.kind !== 'craft' || typeof st.year !== 'number' || !g.playable || typeof g.playable !== 'object') return true;
-    return gameTopics(g, st.year).length > 0;
+    if (typeof st.year === 'number') return playsIn(g, st.year);
+    if (g.kind !== 'craft' || !g.playable || typeof g.playable !== 'object') return true;
+    return yearList.some(function (y) { return gameTopics(g, y).length > 0; });
+  }
+  /* B-20 point 1: the year a link opens in. The chosen one; none chosen yet = a starter year (3, else the nearest the
+     game plays). It is only in the address for that view: nothing is saved, so the year is asked later, once. */
+  var STARTER = 3;
+  function openYear(g) {
+    if (typeof st.year === 'number') return st.year;
+    if (g.kind !== 'craft') return null;
+    var order = yearList.slice().sort(function (a, b) { return Math.abs(a - STARTER) - Math.abs(b - STARTER) || a - b; });
+    for (var i = 0; i < order.length; i++) if (gameTopics(g, order[i]).length) return order[i];
+    return null;
   }
   function ownIds(g) { return [g.gameId, g.slug + '/' + g.gameId, g.slug + g.gameId]; }
   function topicFor(g) {
-    if (typeof st.year !== 'number') return null;
-    var list = gameTopics(g, st.year);
+    var y = openYear(g);
+    if (typeof y !== 'number') return null;
+    var list = gameTopics(g, y);
     if (!list.length) return null;
     return P.defaultTopic(list, st, ownIds(g));
   }
@@ -353,22 +407,23 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
   function hrefFor(g) {
     var t = g.kind === 'craft' ? topicFor(g) : null;
     if (t && typeof g.link === 'string' && g.link.indexOf('#/play/') >= 0) {
-      return g.link + '/' + enc(t.subject) + '/' + st.year + '/' + enc(t.topic);
+      return g.link + '/' + enc(t.subject) + '/' + openYear(g) + '/' + enc(t.topic);
     }
     return g.link;
   }
+  /* "Next: Times tables" (no more "Topic 1 of 10"). */
   function topicLine(g) {
     if (g.kind !== 'craft' || typeof st.year !== 'number') return '';
     var list = gameTopics(g, st.year);
     if (!list.length) return '';
     if (P.allKnown(list, st)) return 'All topics known';
     var t = topicFor(g);
-    return t ? P.position(list, t.key) : '';
+    return t ? 'Next: ' + (t.title || t.name || t.topic) : '';
   }
   function bandCraft() {
     var l = cat && Array.isArray(cat.craft) ? cat.craft.filter(function (c) { return c && typeof c.slug === 'string' && typeof c.minYear === 'number' && typeof c.maxYear === 'number'; }) : [];
     if (!l.length) return null;
-    var y = st.year, best = null, bd = 1e9;
+    var y = typeof st.year === 'number' ? st.year : STARTER, best = null, bd = 1e9;
     l.forEach(function (c) {
       var d = y >= c.minYear && y <= c.maxYear ? 0 : (y < c.minYear ? c.minYear - y : y - c.maxYear);
       if (d < bd) { bd = d; best = c; }
@@ -378,13 +433,14 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
   function learnHref() {
     var c = bandCraft();
     if (!c) return null;
-    var list = topicsOf(st.year), t = list.length ? P.defaultTopic(list, st, null) : null;
-    return '/learn/#/learn' + (t ? '/' + enc(t.subject) + '/' + st.year + '/' + enc(t.topic) : '');
+    var y = typeof st.year === 'number' ? st.year : (yearList.indexOf(STARTER) >= 0 ? STARTER : null);
+    if (y === null) return '/learn/#/learn';
+    var list = topicsOf(y), t = list.length ? P.defaultTopic(list, st, null) : null;
+    return '/learn/#/learn' + (t ? '/' + enc(t.subject) + '/' + y + '/' + enc(t.topic) : '');
   }
 
   /* ---------- tiles ---------- */
-  function tile(g) {
-    var li = el('li'), a = el('a', 'tile'); a.href = hrefFor(g);
+  function artOf(g) {
     var craft = g.kind === 'craft';
     var media = el('span', 'media'); media.style.setProperty('--tint', TINTS[hash(g.gameId) % TINTS.length]);
     var img = el('img', 'tileart'); img.alt = ''; img.width = 400; img.height = 300; img.loading = 'lazy'; img.decoding = 'async';
@@ -395,18 +451,19 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
       else { img.remove(); var n = icon('gamepad', 56, 'noart'); media.appendChild(n); }
     };
     img.src = ART + (craft ? g.art : 'tile-' + g.gameId) + '.svg';
-    media.appendChild(img); a.appendChild(media);
+    media.appendChild(img);
+    return media;
+  }
+  function tile(g) {
+    var li = el('li'), a = el('a', 'tile'); a.href = hrefFor(g);
+    var craft = g.kind === 'craft';
+    a.appendChild(artOf(g));
     var body = el('span', 'tbody'); body.appendChild(el('b', 'ttl', g.title));
     body.appendChild(el('span', 'meta', craft ? 'Maths and English' : 'Puzzle'));
     var tl = topicLine(g);
     if (tl) body.appendChild(el('span', 'meta topic', tl));
     a.appendChild(body);
     a.setAttribute('aria-label', g.title + (craft ? ', maths and English' : ', puzzle') + (tl ? ', ' + tl : ''));
-    a.addEventListener('click', function (e) {
-      if (typeof st.year === 'number' || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-      e.preventDefault();
-      askYear(function () { location.href = hrefFor(g); });
-    });
     li.appendChild(a); return li;
   }
   function grid(list) { var ul = el('ul', 'grid'); list.forEach(function (g) { ul.appendChild(tile(g)); }); return ul; }
@@ -415,6 +472,53 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
     for (var i = 0; i < n; i++) { var li = el('li'); li.appendChild(el('div', 'skel')); ul.appendChild(li); }
     return ul;
   }
+
+  /* ---------- hero: one tap to play (B-20 point 1) ---------- */
+  var RENAMED = { equation_builder: 'bridge_builder', true_false: 'judge_bot' };
+  function heroPick(list) {
+    var last = st.last && typeof st.last.game === 'string' ? (RENAMED[st.last.game] || st.last.game) : null;
+    if (last) for (var i = 0; i < list.length; i++) if (list[i].gameId === last) return { g: list[i], back: true };
+    var pool = list.filter(function (g) { return g.kind === 'craft'; });
+    if (!pool.length) pool = list;
+    if (!pool.length) return null;
+    return { g: pool[Math.floor(Date.now() / 864e5) % pool.length], back: false };
+  }
+  function paintHero(list, show) {
+    var box = $('hero'), pick = show ? heroPick(list) : null;
+    if (!pick) { box.hidden = true; return; }
+    var g = pick.g, a = $('heroLink');
+    clear(a); a.href = hrefFor(g);
+    a.appendChild(artOf(g));
+    var hb = el('span', 'hb');
+    hb.appendChild(el('span', 'kick', pick.back ? 'Welcome back' : 'Today\u2019s pick'));
+    hb.appendChild(el('b', 'hl', g.title));
+    hb.appendChild(el('span', 'meta', topicLine(g) || (g.kind === 'craft' ? 'Maths and English' : 'Puzzle')));
+    a.appendChild(hb);
+    var go = el('span', 'go'); go.appendChild(icon('play', 26)); go.appendChild(document.createTextNode('Play'));
+    a.appendChild(go);
+    a.setAttribute('aria-label', 'Play ' + g.title + (pick.back ? ', where you left off' : ', today\u2019s pick'));
+    box.hidden = false;
+  }
+  /* The year is asked once, after the first game was opened, as a short friendly question (not before play). */
+  function yearAsked() {
+    try { if (localStorage.getItem('amc.yearAsked')) return true; } catch (e) { /* storage blocked */ }
+    return typeof st.year === 'number';
+  }
+  function markAsked() { try { localStorage.setItem('amc.yearAsked', '1'); } catch (e) { /* storage blocked */ } }
+  function paintYearAsk(show) {
+    var box = $('yask'), want = show && !yearAsked() && !!st.last && yearList.length > 0;
+    if (!want) { box.hidden = true; return; }
+    if (box.hidden) {
+      var b = $('yaskYrs'); clear(b);
+      yearList.forEach(function (y) {
+        var x = el('button', null, yearName(y)); x.type = 'button';
+        x.addEventListener('click', function () { st = P.load(); P.setYear(st, y); P.save(st); markAsked(); render(); });
+        b.appendChild(x);
+      });
+    }
+    box.hidden = false;
+  }
+  $('yaskSkip').addEventListener('click', function () { markAsked(); render(); });
 
   /* ---------- render ---------- */
   function matches(g, q) {
@@ -433,6 +537,8 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
     /* B-13: never list a game that has nothing to play for the chosen year (its direct link still opens). */
     all = all.filter(playsNow);
     var shown = q ? all.filter(function (g) { return matches(g, q); }) : all;
+    paintHero(all, !q);
+    paintYearAsk(!q);
     var craft = sortCraft(shown.filter(function (g) { return g.kind === 'craft'; }));
     var mind = shown.filter(function (g) { return g.kind === 'mind'; });
     var cb = $('craftBody'), mb = $('mindBody'); clear(cb); clear(mb);
@@ -481,7 +587,7 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
     if (o && o.focus && document.documentElement.contains(o)) { try { o.focus(); } catch (e) { /* ignore */ } } else $('yearbtn').focus();
   }
   function chooseYear(y) {
-    st = P.load(); P.setYear(st, y); P.save(st);
+    st = P.load(); P.setYear(st, y); P.save(st); markAsked();
     var then = pending; pending = null;
     $('scrim').hidden = true; document.body.classList.remove('modal');
     render();
@@ -500,7 +606,6 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
   });
   $('yearbtn').addEventListener('click', function () { askYear(null); });
   $('learnbtn').addEventListener('click', function () {
-    if (typeof st.year !== 'number') { askYear(openLearn); return; }
     openLearn();
   });
   function openLearn() { var h = learnHref(); if (h) location.href = h; }
@@ -527,7 +632,7 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
     $('err').hidden = true; $('empty').hidden = true; $('games').hidden = false; $('mind').hidden = true; $('craft').hidden = false;
     $('main').setAttribute('aria-busy', 'true'); loadedOk = false;
     $('yearbtn').disabled = true; $('learnbtn').disabled = true;
-    clear($('craftBody')); $('craftBody').appendChild(skeleton(8)); clear($('mindBody')); $('craftSub').textContent = '';
+    clear($('craftBody')); $('craftBody').appendChild(skeleton(8)); clear($('mindBody')); $('craftSub').textContent = ''; $('hero').hidden = true; $('yask').hidden = true;
     fetch('catalog.json', { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw new Error('http'); return r.json(); }).then(function (d) {
       if (!d || !Array.isArray(d.games)) throw new Error('shape');
       cat = d; st = P.load();
