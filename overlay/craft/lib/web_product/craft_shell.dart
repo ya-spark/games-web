@@ -799,7 +799,9 @@ class _CraftShellState extends State<CraftShell> {
                 key: ValueKey('round.${r.epoch}'),
                 // The Builder gives the game's own context: its score reaches the shared chip (W7).
                 child: Builder(
-                  builder: (scoreCtx) => ScoreRoundReset(
+                  builder: (scoreCtx) => RoundFlowScope(
+                    flow: _flowFor(r),
+                    child: ScoreRoundReset(
                     child: r.game.build(
                       MiniGameContext(
                         session: r.session,
