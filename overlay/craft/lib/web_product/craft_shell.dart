@@ -17,7 +17,9 @@ import 'web_bar.dart';
 import 'web_catalog.dart';
 import 'web_link.dart';
 import 'web_platform.dart';
+import 'web_progress_view.dart' show provedKey;
 import 'web_rules.dart';
+import 'web_shell_layout.dart' show ScoreRoundReset, reportFinalScore;
 import 'web_state.dart';
 import 'topic_art.dart';
 import 'web_state_model.dart';
@@ -604,6 +606,7 @@ class _CraftShellState extends State<CraftShell> {
 
   void _finishProve(TopicRef t, bool passed) {
     final s = widget.state;
+    if (passed) storageSet(provedKey, '1'); // the "Proved it" achievement (W7)
     s.setStatus(t.key, passed ? TopicStatus.known : TopicStatus.practising);
     saveWebState(s);
     if (!passed) {
@@ -792,25 +795,33 @@ class _CraftShellState extends State<CraftShell> {
             Expanded(
               child: KeyedSubtree(
                 key: ValueKey('round.${r.epoch}'),
-                child: r.game.build(
-                  MiniGameContext(
-                    session: r.session,
-                    mode: isQuiz ? MiniGameMode.study : MiniGameMode.game,
-                    onAnswered: (res, sess) {},
-                    onExit: () {
-                      if (mounted && _round?.epoch == r.epoch) {
-                        final rep = r.session.report;
-                        // Under 60 percent right on a topic with a lesson: the round-finished page offers it again.
-                        _readAgain = isQuiz &&
-                            r.topic != null &&
-                            _lessons[r.topic!.key] != null &&
-                            rep.answered > 0 &&
-                            rep.correct / rep.answered < 0.6;
-                        setState(() => _screen = _Screen.ended);
-                      }
-                    },
+                // The Builder gives the game's own context: its score reaches the shared chip (W7).
+                child: Builder(
+                  builder: (scoreCtx) => ScoreRoundReset(
+                    child: r.game.build(
+                      MiniGameContext(
+                        session: r.session,
+                        mode: isQuiz ? MiniGameMode.study : MiniGameMode.game,
+                        onAnswered: (res, sess) {},
+                        onScore: (score) {
+                          if (scoreCtx.mounted) reportFinalScore(scoreCtx, score);
+                        },
+                        onExit: () {
+                          if (mounted && _round?.epoch == r.epoch) {
+                            final rep = r.session.report;
+                            // Under 60 percent right on a topic with a lesson: the round-finished page offers it again.
+                            _readAgain = isQuiz &&
+                                r.topic != null &&
+                                _lessons[r.topic!.key] != null &&
+                                rep.answered > 0 &&
+                                rep.correct / rep.answered < 0.6;
+                            setState(() => _screen = _Screen.ended);
+                          }
+                        },
+                      ),
+                    ) as Widget,
                   ),
-                ) as Widget,
+                ),
               ),
             ),
           ],
@@ -1001,6 +1012,7 @@ class _CraftShellState extends State<CraftShell> {
         key: ValueKey('gate.$_gameId.$_showing'),
         gameId: _gameId,
         autoOpen: _showing,
+        yearTopicKeys: widget.year == null ? const [] : [for (final t in _topicsOf(widget.year!)) t.key],
         actions: _actions(),
         child: _withLesson(_body()),
       ),

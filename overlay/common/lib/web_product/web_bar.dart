@@ -43,11 +43,16 @@ class BarButton extends StatelessWidget {
       required this.label,
       required this.onPressed,
       this.leading,
+      this.iconOnly = false,
       this.dot = false});
 
   /// A small dot on the icon (for example "Lesson updated").
   final bool dot;
   final Color color;
+
+  /// Only the icon is drawn (the label stays the tooltip and the screen-reader text): used on a phone-wide bar, where
+  /// "All games" and "Rules" must not squeeze the Game menu (B-05).
+  final bool iconOnly;
 
   /// Replaces the icon (for example a topic's own art).
   final Widget? leading;
@@ -58,12 +63,24 @@ class BarButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.symmetric(horizontal: 3),
-        child: FilledButton.icon(
-          onPressed: onPressed,
-          style: barButtonStyle(color),
-          icon: leading ?? (dot ? Badge(smallSize: 9, child: Icon(icon, size: 18)) : Icon(icon, size: 18)),
-          label: Text(label, overflow: TextOverflow.ellipsis),
-        ),
+        child: iconOnly
+            ? Tooltip(
+                message: label,
+                child: FilledButton(
+                  onPressed: onPressed,
+                  style: barButtonStyle(color).copyWith(
+                    minimumSize: const WidgetStatePropertyAll(Size(44, 34)),
+                    padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 8)),
+                  ),
+                  child: Semantics(label: label, excludeSemantics: true, child: leading ?? Icon(icon, size: 20)),
+                ),
+              )
+            : FilledButton.icon(
+                onPressed: onPressed,
+                style: barButtonStyle(color),
+                icon: leading ?? (dot ? Badge(smallSize: 9, child: Icon(icon, size: 18)) : Icon(icon, size: 18)),
+                label: Text(label, overflow: TextOverflow.ellipsis),
+              ),
       );
 }
 

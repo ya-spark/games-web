@@ -23,6 +23,7 @@ import 'web_catalog.dart';
 import 'web_link.dart';
 import 'web_platform.dart';
 import 'web_rules.dart';
+import 'web_shell_layout.dart';
 import 'web_state.dart';
 
 Future<void> main() async {
@@ -71,7 +72,7 @@ class WebProductApp extends StatelessWidget {
         if (g.id == link.at(1) && g.buildStandalone != null) return MindGameScreen(games: games, gameId: g.id);
       }
     }
-    return GameList(title: 'Puzzle games', games: games);
+    return WebPanelsLayout(child: GameList(title: 'Puzzle games', games: games));
   }
 
   @override
@@ -212,7 +213,14 @@ class _MindGameScreenState extends State<MindGameScreen> {
           },
         ),
       ],
-      child: g.buildStandalone!((_) async {}) as Widget,
+      // The Builder gives the game's own context: its score reaches the shared chip and panel (W7).
+      child: Builder(
+        builder: (scoreCtx) => ScoreRoundReset(
+          child: g.buildStandalone!((score) {
+            if (scoreCtx.mounted) reportFinalScore(scoreCtx, score);
+          }) as Widget,
+        ),
+      ),
     );
   }
 }

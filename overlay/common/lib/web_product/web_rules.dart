@@ -8,6 +8,7 @@ import 'web_bar.dart';
 import 'web_platform.dart';
 import 'web_rules_data.dart';
 import 'web_rules_model.dart';
+import 'web_shell_layout.dart';
 
 /// The text for every game, by game id (generated: see web_rules_data.dart).
 const Map<String, GameRules> webRules = webRulesData;
@@ -66,8 +67,18 @@ Future<void> showWebRules(BuildContext context, String gameId) {
 /// topic switching, Learn: see web_bar.dart) and "Rules". The first time this game is opened in this browser the
 /// rules dialog opens by itself.
 class RulesGate extends StatefulWidget {
-  const RulesGate({super.key, required this.gameId, required this.child, this.actions = const [], this.autoOpen = true});
+  const RulesGate({
+    super.key,
+    required this.gameId,
+    required this.child,
+    this.actions = const [],
+    this.autoOpen = true,
+    this.yearTopicKeys = const [],
+  });
   final String gameId;
+
+  /// Every topic key of the year on screen (the side panel's "A year done"); empty when the build has none.
+  final List<String> yearTopicKeys;
 
   /// Open the rules by themselves the first time (off while a screen other than the game is showing).
   final bool autoOpen;
@@ -94,6 +105,8 @@ class _RulesGateState extends State<RulesGate> {
   @override
   Widget build(BuildContext context) {
     final has = webRules.containsKey(widget.gameId);
+    // On a phone-wide bar (under 520) "All games" and "Rules" are icons, so the Game menu keeps its room (B-05).
+    final narrow = MediaQuery.sizeOf(context).width < 520;
     return Column(
       children: [
         Material(
@@ -109,6 +122,7 @@ class _RulesGateState extends State<RulesGate> {
                     color: BarColors.allGames,
                     onPressed: () => navigateTo('/'),
                     icon: Icons.apps,
+                    iconOnly: narrow,
                     label: 'All games',
                   ),
                   Expanded(
@@ -124,6 +138,7 @@ class _RulesGateState extends State<RulesGate> {
                       color: BarColors.rules,
                       onPressed: () => showWebRules(context, widget.gameId),
                       icon: Icons.help_outline,
+                      iconOnly: narrow,
                       label: 'Rules',
                     ),
                 ],
@@ -131,7 +146,7 @@ class _RulesGateState extends State<RulesGate> {
             ),
           ),
         ),
-        Expanded(child: widget.child),
+        Expanded(child: WebPanelsLayout(gameId: widget.gameId, yearTopicKeys: widget.yearTopicKeys, child: widget.child)),
       ],
     );
   }

@@ -30,5 +30,6 @@ python3 "$ROOT_DIR/scripts/make_catalog.py" --apps "$APPS_DIR" --games "$ROOT_DI
 cp "$ROOT_DIR/site/index.html" "$DIST_DIR/index.html"
 cp "$ROOT_DIR/site/trail.html" "$DIST_DIR/trail.html"
 cp "$ROOT_DIR/site/progress.js" "$DIST_DIR/_site/progress.js"
+cp "$ROOT_DIR/site/panel.js" "$DIST_DIR/_site/panel.js"
 rm -rf "$DIST_DIR/_site/art"; cp -R "$ROOT_DIR/site/art" "$DIST_DIR/_site/art"
 echo "Done: $DIST_DIR"
