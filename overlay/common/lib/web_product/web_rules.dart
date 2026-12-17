@@ -2,7 +2,10 @@
 // overlay/common on top of the app, then the family overlay. The first time a game is played in this browser the
 // rules dialog opens by itself; afterwards a Rules button reopens it. The only thing remembered is one small flag per
 // game in the browser (no progress, no account). The text is the apps' own (web_rules_data.dart, generated).
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'web_bar.dart';
 import 'web_platform.dart';
@@ -51,12 +54,12 @@ Future<void> showWebRules(BuildContext context, String gameId) {
         ),
       ),
       actions: [
-        // Autofocus: Enter or Space presses it, Esc closes the dialog too (B-16, B-09).
+        // Autofocus: Enter or Space presses it, Esc closes the dialog too (B-16, B-09, B-20 point 4).
         FilledButton(
           key: const Key('web.rules.gotIt'),
           autofocus: true,
           onPressed: () => Navigator.of(ctx).pop(),
-          child: const Text('Got it (Enter / Esc)'),
+          child: const Text('Got it (Enter)'),
         ),
       ],
     ),
@@ -90,16 +93,38 @@ class RulesGate extends StatefulWidget {
 }
 
 class _RulesGateState extends State<RulesGate> {
+  // B-20 point 4: the first time a game opens, its how-to is a one-line banner over the intro, never a blocking dialog.
+  // Enter and Space go to the game's Start button; the banner goes away at the first key or tap, or after 25 seconds.
+  bool _banner = false;
+  Timer? _hide;
+
   @override
   void initState() {
     super.initState();
     if (widget.autoOpen && webRules.containsKey(widget.gameId) && !_seen(widget.gameId)) {
-      WidgetsBinding.instance.addPostFrameCallback((_) async {
-        if (!mounted) return;
-        _markSeen(widget.gameId);
-        await showWebRules(context, widget.gameId);
-      });
+      _banner = true;
+      _markSeen(widget.gameId);
+      HardwareKeyboard.instance.addHandler(_onKey);
+      _hide = Timer(const Duration(seconds: 25), _dismiss);
     }
+  }
+
+  bool _onKey(KeyEvent e) {
+    if (e is KeyDownEvent) _dismiss();
+    return false;
+  }
+
+  void _dismiss() {
+    _hide?.cancel();
+    HardwareKeyboard.instance.removeHandler(_onKey);
+    if (mounted && _banner) setState(() => _banner = false);
+  }
+
+  @override
+  void dispose() {
+    _hide?.cancel();
+    HardwareKeyboard.instance.removeHandler(_onKey);
+    super.dispose();
   }
 
   @override
@@ -146,8 +171,56 @@ class _RulesGateState extends State<RulesGate> {
             ),
           ),
         ),
-        Expanded(child: WebPanelsLayout(gameId: widget.gameId, yearTopicKeys: widget.yearTopicKeys, child: widget.child)),
+        if (_banner && has) _howToBanner(context),
+        Expanded(
+          child: Listener(
+            behavior: HitTestBehavior.translucent,
+            onPointerDown: (_) => _dismiss(),
+            child: WebPanelsLayout(gameId: widget.gameId, yearTopicKeys: widget.yearTopicKeys, child: widget.child),
+          ),
+        ),
       ],
+    );
+  }
+
+  Widget _howToBanner(BuildContext context) {
+    final rules = webRules[widget.gameId]!;
+    final scheme = Theme.of(context).colorScheme;
+    final line = rules.rules.isEmpty ? rules.title : rules.rules.first;
+    return Material(
+      key: const Key('web.rules.banner'),
+      color: scheme.secondaryContainer,
+      child: SizedBox(
+        height: 36,
+        child: Row(
+          children: [
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                'How to play: $line',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: scheme.onSecondaryContainer, fontWeight: FontWeight.w600),
+              ),
+            ),
+            TextButton(
+              key: const Key('web.rules.bannerMore'),
+              onPressed: () {
+                _dismiss();
+                showWebRules(context, widget.gameId);
+              },
+              child: const Text('All rules'),
+            ),
+            IconButton(
+              key: const Key('web.rules.bannerClose'),
+              tooltip: 'Close',
+              iconSize: 18,
+              onPressed: _dismiss,
+              icon: const Icon(Icons.close),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

@@ -9,12 +9,14 @@ import 'package:flutter/services.dart';
 
 import '../core/services.dart';
 import 'package:game_core/engine/engine.dart';
+import 'package:game_core/kit/kit.dart' show RoundFlowScope;
 import 'package:game_core/kit/kit.dart' show LessonScreen, TopicLessonPage;
 import '../ui/game_registry.dart';
 import '../ui/kit/ds_art.dart';
 import '../ui/quick_quiz_screen.dart';
 import 'web_bar.dart';
 import 'web_catalog.dart';
+import 'web_flow.dart';
 import 'web_link.dart';
 import 'web_platform.dart';
 import 'web_progress_view.dart' show provedKey;
@@ -821,12 +823,37 @@ class _CraftShellState extends State<CraftShell> {
                       ),
                     ) as Widget,
                   ),
+                  ),
                 ),
               ),
             ),
           ],
         );
     }
+  }
+
+  WebRoundFlow? _flow;
+  int _flowEpoch = -1;
+
+  /// The results flow of the round on screen (B-20 point 5): Next game for the child's year, Play again, the stars.
+  WebRoundFlow _flowFor(_Round r) {
+    if (_flow != null && _flowEpoch == r.epoch) return _flow!;
+    _flow?.dispose();
+    _flowEpoch = r.epoch;
+    return _flow = WebRoundFlow(
+      currentGameId: r.game.id,
+      year: () => widget.year,
+      onAgain: () {
+        if (mounted && _round?.epoch == r.epoch) _begin(r.game.id, topic: r.topic, mixed: r.mixed);
+      },
+      onOpen: (g) {
+        if (g.isCraft && _gameFor(g.gameId).id == g.gameId && g.gameId != _quiz) {
+          _begin(g.gameId, topic: r.topic, mixed: r.mixed);
+        } else {
+          navigateTo(webGameUrl(g, subject: g.isCraft ? r.topic?.subject : null, year: r.topic?.year, topic: r.topic?.id));
+        }
+      },
+    );
   }
 
   /// The screen for a game that cannot run the chosen topic. Order: what this game plays (topics of this year, or the

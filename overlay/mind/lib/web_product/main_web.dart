@@ -19,12 +19,15 @@ import '../ui/theme/design_loader.dart';
 import '../ui/theme/design_scope.dart';
 import '../ui/theme/design_tokens.dart';
 import 'web_bar.dart';
+import 'package:game_core/kit/kit.dart' show RoundFlowScope;
 import 'web_catalog.dart';
+import 'web_flow.dart';
 import 'web_link.dart';
 import 'web_platform.dart';
 import 'web_rules.dart';
 import 'web_shell_layout.dart';
 import 'web_state.dart';
+import 'web_state_model.dart' show renamedGameIds;
 
 Future<void> main() async {
   keepAddressAsIs();
@@ -181,6 +184,32 @@ class _MindGameScreenState extends State<MindGameScreen> {
   late String _id = widget.gameId;
   final String _slug = currentWebSlug();
 
+  WebRoundFlow? _flow;
+  String? _flowId;
+
+  /// The results flow (B-20 point 5): Next game for the child's year and the stars. The puzzles restart themselves.
+  WebRoundFlow _flowFor() {
+    if (_flow != null && _flowId == _id) return _flow!;
+    _flow?.dispose();
+    _flowId = _id;
+    return _flow = WebRoundFlow(
+      currentGameId: _id,
+      year: () => loadWebState().year,
+      onOpen: (c) {
+        MiniGame? here;
+        for (final e in widget.games.entries) {
+          if ((e.game.id == c.gameId || (renamedGameIds[c.gameId] ?? c.gameId) == e.game.id) && e.game.buildStandalone != null) here = e.game;
+        }
+        if (here != null && mounted) {
+          replaceHash('#/game/${here.id}');
+          setState(() => _id = here!.id);
+        } else {
+          navigateTo(webGameUrl(c));
+        }
+      },
+    );
+  }
+
   MiniGame? get _game {
     for (final e in widget.games.entries) {
       if (e.game.id == _id && e.game.buildStandalone != null) return e.game;
@@ -215,10 +244,13 @@ class _MindGameScreenState extends State<MindGameScreen> {
       ],
       // The Builder gives the game's own context: its score reaches the shared chip and panel (W7).
       child: Builder(
-        builder: (scoreCtx) => ScoreRoundReset(
-          child: g.buildStandalone!((score) {
-            if (scoreCtx.mounted) reportFinalScore(scoreCtx, score);
-          }) as Widget,
+        builder: (scoreCtx) => RoundFlowScope(
+          flow: _flowFor(),
+          child: ScoreRoundReset(
+            child: g.buildStandalone!((score) {
+              if (scoreCtx.mounted) reportFinalScore(scoreCtx, score);
+            }) as Widget,
+          ),
         ),
       ),
     );
