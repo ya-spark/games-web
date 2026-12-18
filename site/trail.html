@@ -80,6 +80,7 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
   </section>
 </main>
 <script src="_site/progress.js"></script>
+<script src="_site/visibility.js"></script>
 <script>
 (function () {
   'use strict';
@@ -161,13 +162,16 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
     return all;
   }
   function enc(x) { return encodeURIComponent(String(x)); }
+  var showList = [];
+  try { showList = window.AMCShow.init(window.AMCShow.browserIo()); } catch (e) { showList = []; }
+  function showGame(g) { try { return window.AMCShow.visible(g, showList); } catch (e) { return g.state === 'qualified'; } }
   function drawGames() {
     var ul = $('gl'), y = st.year;
     while (ul.firstChild) ul.removeChild(ul.firstChild);
     if (typeof y !== 'number') { $('gamesSub').textContent = 'Choose a year above to see the stars of each game.'; return; }
-    var rows = (cat.games || []).filter(function (g) { return g.kind === 'craft' && typeof g.link === 'string'; })
+    var rows = (cat.games || []).filter(function (g) { return g.kind === 'craft' && typeof g.link === 'string' && showGame(g); })
       .map(function (g) { return { g: g, list: gameTopicsOf(g, y) }; }).filter(function (r) { return r.list.length; });
-    $('gamesSub').textContent = rows.length ? 'Open a game to see the topics it plays and which stars are lit for ' + yearName(y) + '.' : 'No game has topics for this year yet.';
+    $('gamesSub').textContent = rows.length ? 'Open a game to see the topics it plays and which stars are lit for ' + yearName(y) + '.' : 'Games with topics are on their way.';
     rows.forEach(function (r) {
       var known = r.list.filter(function (t) { return P.statusOf(st, t.key) === 'known'; }).length;
       var li = document.createElement('li'), d = document.createElement('details'), sm = document.createElement('summary');

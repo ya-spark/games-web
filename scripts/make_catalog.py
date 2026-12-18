@@ -14,11 +14,11 @@ games.yaml lists BUILDS (internal ids y0, y7, y11, p1, p2); the public unit is t
 - `craft`: the year bands of the learning builds ({"slug": "y0", minYear, maxYear}); `builds`: every live build id.
 - `years`: for every year with free content, the topics in teaching order, merged over all learning builds.
 - routes.json (next to catalog.json): what the server needs: builds with bands, the legacy addresses, every game address
-  with its build list, ids that were renamed. sitemap.xml and robots.txt list the new addresses only.
+  with its build list, ids that were renamed. sitemap.xml lists the landing page, /learn/ and the QUALIFIED games only (hidden games keep working by their address); robots.txt points to it.
 - Qualification (game-factory `registry/qualification.yaml`, the pinned factory checkout next to games-web, or `--qualification`):
   every game card gets `state` = the game's overall state (`not_yet`, `testing` or `qualified`; the weakest over its question
   types). A catalog game that matches no factory game (by id or by QUAL_ALIASES) is `not_yet` and listed on stderr. The state
-  is data only; the page decides what a player sees (site/index.html, `?show=`, developers only).
+  is data; the pages decide what a player sees (site/visibility.js: players see qualified only; `?show=` is for developers).
 - Fails when two games get the same address or one is a reserved word. Nothing here needs a network.
 """
 import argparse
@@ -276,7 +276,10 @@ def main():
         "legacy": legacy, "renamed": RENAMED, "games": routes,
     }
     (outp.parent / "routes.json").write_text(json.dumps(route_doc, indent=1) + "\n")
-    urls = [a.site + "/"] + [f"{a.site}/{k}/" for k in sorted(routes, key=lambda k: (k != "learn", k))]
+    # Players see only qualified games (owner, 2026-12-19): the sitemap lists the landing page, /learn/ and qualified games only.
+    # A hidden game's build and address keep working; routes.json still has every game.
+    listed = {c["slug"] for c in games if c["state"] == "qualified"}
+    urls = [a.site + "/"] + [f"{a.site}/{k}/" for k in sorted(routes, key=lambda k: (k != "learn", k)) if k == "learn" or k in listed]
     (outp.parent / "sitemap.xml").write_text(
         '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
         + "".join(f"  <url><loc>{u}</loc></url>\n" for u in urls) + "</urlset>\n")

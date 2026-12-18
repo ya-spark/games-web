@@ -308,6 +308,7 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
 
 <script src="_site/progress.js"></script>
 <script src="_site/panel.js"></script>
+<script src="_site/visibility.js"></script>
 <script>
 (function () {
   'use strict';
@@ -323,52 +324,13 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
     allKnown: function () { return false; }, position: function () { return ''; }
   };
 
-  /* Developer-only switch for the game list (owner, 2026-12-18). Players never see a control, label or mention of it.
-     The address `?show=<list>` picks which games are listed: a comma list of `qualified`, `testing`, `notyet`, or `all`;
-     `?show=reset` clears it. It is remembered in this browser (localStorage `amc.show`) and then dropped from the address.
-     While a list is active, a game that is not qualified carries a small chip. No list = PLAYER_DEFAULT, with no chips.
-     PLAYER_DEFAULT is the ONE place to change what players see: 'everything' (every game, as before) or a list such as
-     'qualified'. Not decided yet (owner): it stays 'everything'. */
-  var PLAYER_DEFAULT = 'everything';
-  var SHOW_KEY = 'amc.show';
-  var SHOW_STATES = ['qualified', 'testing', 'notyet'];
-  var CHIPS = { testing: 'Under testing', notyet: 'Not yet qualified' };
-  function parseShow(v) {
-    var out = [];
-    String(v || '').toLowerCase().split(',').forEach(function (t) {
-      t = t.trim();
-      if (t === 'all') { out = SHOW_STATES.slice(); return; }
-      if (SHOW_STATES.indexOf(t) >= 0 && out.indexOf(t) < 0) out.push(t);
-    });
-    return out;
-  }
-  /* Reads the address once, updates the saved choice, drops `show` from the address. Returns the active list or []. */
-  function initShow() {
-    var raw = null, hadParam = false;
-    try { var u = new URL(location.href); if (u.searchParams.has('show')) { hadParam = true; raw = u.searchParams.get('show'); } } catch (e) { /* old browser */ }
-    var saved = [];
-    try { saved = parseShow(localStorage.getItem(SHOW_KEY)); } catch (e) { /* storage blocked */ }
-    var list = saved;
-    if (hadParam) {
-      var token = String(raw || '').toLowerCase().trim();
-      var parsed = parseShow(raw);
-      if (token === 'reset') list = [];
-      else if (parsed.length) list = parsed;
-      try { if (!list.length) localStorage.removeItem(SHOW_KEY); else localStorage.setItem(SHOW_KEY, list.join(',')); } catch (e) { /* storage blocked: lasts for this view only */ }
-      try { var u2 = new URL(location.href); u2.searchParams.delete('show'); history.replaceState(null, '', u2.pathname + (u2.search || '') + u2.hash); } catch (e) { /* keep the address */ }
-    }
-    return list;
-  }
-  var showList = initShow();
-  function stateKey(g) { return g && g.state === 'qualified' ? 'qualified' : g && g.state === 'testing' ? 'testing' : 'notyet'; }
-  function visibleState(g) {
-    var want = showList.length ? showList : (PLAYER_DEFAULT === 'everything' ? null : parseShow(PLAYER_DEFAULT));
-    return !want || want.indexOf(stateKey(g)) >= 0;
-  }
-  function chipOf(g) {
-    var k = stateKey(g);
-    return showList.length && CHIPS[k] ? CHIPS[k] : '';
-  }
+  /* Which games are listed (owner, 2026-12-19): players see only qualified games; a developer-only `?show=` flag picks more.
+     All of it lives in _site/visibility.js (AMCShow); no control, label or mention for players. */
+  var Show = window.AMCShow;
+  var showList = [];
+  try { showList = Show.init(Show.browserIo()); } catch (e) { showList = []; }
+  function visibleState(g) { return Show.visible(g, showList); }
+  function chipOf(g) { return Show.chip(g, showList); }
 
   var cat = null;            /* the loaded catalog, or null */
   var st = P.load();         /* saved progress */
@@ -627,8 +589,9 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
     var em = $('empty');
     if (!shown.length) {
       em.hidden = false;
+      var ic = $('empty').querySelector('use'); if (ic) ic.setAttribute('href', q ? '#i-search' : '#i-book');
       if (q) { $('emptyH').textContent = 'No games match “' + query.trim() + '”.'; $('emptyP').textContent = 'Try another word.'; $('emptyBtn').textContent = 'Clear search'; $('emptyBtn').setAttribute('data-act', 'clear'); }
-      else { $('emptyH').textContent = 'No games are listed yet.'; $('emptyP').textContent = 'Please check back soon.'; $('emptyBtn').textContent = 'Try again'; $('emptyBtn').setAttribute('data-act', 'reload'); }
+      else { $('emptyH').textContent = 'New games are on their way.'; $('emptyP').textContent = 'Check back soon.'; $('emptyBtn').textContent = 'Check again'; $('emptyBtn').setAttribute('data-act', 'reload'); }
     } else em.hidden = true;
     say(shown.length + (shown.length === 1 ? ' game' : ' games') + (q ? ' match' : ''));
   }

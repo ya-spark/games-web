@@ -94,7 +94,9 @@ def main():
         for w in ("scout", "ranger", "champion", "ember", "presto", "from", "Craft", "Mind "):
             assert w not in text, w
         sm = (root / "out/sitemap.xml").read_text()
-        assert "/memory-match/" in sm and "/learn/" in sm and "scout" not in sm
+        assert "/learn/" in sm and "scout" not in sm
+        assert "/sudoku/" in sm and "/memory-match/" not in sm and "/shooter/" not in sm and "/block-puzzle/" not in sm, sm  # qualified only
+        assert "memory-match" in routes["games"]  # a hidden game still has its route
         assert "Sitemap: https://activemindcraft.com/sitemap.xml" in (root / "out/robots.txt").read_text()
     with tempfile.TemporaryDirectory() as t:
         r = run(Path(t), ["sudoku"], ["sudoku"], [])  # the same id in a puzzle and a learning build
