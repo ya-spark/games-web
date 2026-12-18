@@ -15,6 +15,10 @@ games.yaml lists BUILDS (internal ids y0, y7, y11, p1, p2); the public unit is t
 - `years`: for every year with free content, the topics in teaching order, merged over all learning builds.
 - routes.json (next to catalog.json): what the server needs: builds with bands, the legacy addresses, every game address
   with its build list, ids that were renamed. sitemap.xml and robots.txt list the new addresses only.
+- Qualification (game-factory `registry/qualification.yaml`, the pinned factory checkout next to games-web, or `--qualification`):
+  every game card gets `state` = the game's overall state (`not_yet`, `testing` or `qualified`; the weakest over its question
+  types). A catalog game that matches no factory game (by id or by QUAL_ALIASES) is `not_yet` and listed on stderr. The state
+  is data only; the page decides what a player sees (site/index.html, `?show=`, developers only).
 - Fails when two games get the same address or one is a reserved word. Nothing here needs a network.
 """
 import argparse
@@ -110,6 +114,38 @@ RESERVED = {"ads.txt", "robots.txt", "sitemap.xml", "catalog.json", "routes.json
 # Ids that were renamed (kept in step with renamedGameIds in overlay/common/lib/web_product/web_state_model.dart).
 RENAMED = {"equation_builder": "bridge_builder", "true_false": "judge_bot"}
 SITE = "https://activemindcraft.com"
+# App-side game ids that differ from the factory game id (the apps pin an older factory; see patch_renamed_games.py).
+QUAL_ALIASES = {"equation_builder": "bridge_builder", "true_false": "judge_bot", "series_builder": "domino_chain",
+                "snake": "parcel_train", "runner": "wind_up_dash", "bricks": "brick_breaker", "stack": "stack_tower"}
+QUAL_STATES = ["not_yet", "testing", "qualified"]  # weakest first
+QUAL_TYPE_RE = re.compile(r"^      (\w+): \{set: (\w+), state: (\w+),")
+
+
+def read_qualification(path):
+    """{factory game id: overall state} from registry/qualification.yaml (the weakest state over the game's types).
+    No file = {} (every game then reads not_yet)."""
+    path = Path(path)
+    if not path.is_file():
+        return {}
+    states, cur = {}, None
+    for line in path.read_text().splitlines():
+        m = re.match(r"^  (\w+):\s*$", line)
+        if m:
+            cur = m.group(1)
+            states[cur] = []
+            continue
+        m = QUAL_TYPE_RE.match(line)
+        if m and cur is not None and m.group(3) in QUAL_STATES:
+            states[cur].append(m.group(3))
+    return {g: min(v, key=QUAL_STATES.index) if v else "not_yet" for g, v in states.items()}
+
+
+def qualification_state(game_id, quals):
+    """(state, matched). An id that matches no factory game is not_yet and not matched."""
+    gid = QUAL_ALIASES.get(game_id, game_id)
+    if gid in quals:
+        return quals[gid], True
+    return "not_yet", False
 
 
 def address_of(game_id):
@@ -175,6 +211,8 @@ def main():
     ap.add_argument("--apps", required=True, help="folder with the app checkouts, named like the repos")
     ap.add_argument("--games", default=str(Path(__file__).resolve().parent.parent / "games.yaml"))
     ap.add_argument("--dist", help="folder with the built games (<build>/minigames.json), for the learning game cards")
+    ap.add_argument("--qualification", default=str(Path(__file__).resolve().parent.parent.parent / "game-factory/registry/qualification.yaml"),
+                    help="game-factory registry/qualification.yaml (default: the game-factory checkout next to games-web)")
     ap.add_argument("--out", required=True)
     ap.add_argument("--site", default=SITE, help="public origin, for sitemap.xml")
     a = ap.parse_args()
@@ -198,6 +236,10 @@ def main():
             craft_dirs.append(app_dir)
             rows += craft_games(g, app_dir, a.dist)
     merged = merge_games(rows, bands)
+    quals = read_qualification(a.qualification)
+    if not quals:
+        print(f"warning: no qualification data at {a.qualification}: every game is not_yet", file=sys.stderr)
+    unmatched = []
     games, routes, seen = [], {}, {}
     for e in merged:
         addr = address_of(e["gameId"])
@@ -214,6 +256,9 @@ def main():
         for k in ("minYear", "maxYear", "playable"):
             if k in e:
                 card[k] = e[k]
+        card["state"], matched = qualification_state(e["gameId"], quals)
+        if quals and not matched:
+            unmatched.append(e["gameId"])
         games.append(card)
         routes[addr] = {"kind": e["kind"], "title": e["title"], "gameId": e["gameId"], "route": route, "builds": e["builds"]}
     craft_ids = [b["slug"] for b in craft]
@@ -237,6 +282,10 @@ def main():
         + "".join(f"  <url><loc>{u}</loc></url>\n" for u in urls) + "</urlset>\n")
     (outp.parent / "robots.txt").write_text(f"User-agent: *\nAllow: /\n\nSitemap: {a.site}/sitemap.xml\n")
     topics = sum(len(v) for v in out["years"].values())
+    if unmatched:
+        print(f"qualification: no factory game for {', '.join(unmatched)}: not_yet", file=sys.stderr)
+    counts = {k: sum(1 for g in games if g["state"] == k) for k in QUAL_STATES}
+    print("qualification: " + ", ".join(f"{v} {k}" for k, v in counts.items()))
     print(f"catalog: {len(games)} games, {len(out['years'])} years, {topics} topics -> {a.out} (+ routes.json, sitemap.xml, robots.txt)")
 
 

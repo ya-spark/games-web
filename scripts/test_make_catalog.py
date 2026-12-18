@@ -42,6 +42,22 @@ def minis(root, build, ids):
         {"id": i, "title": i.title(), "modes": ["game"], "playable": {"3": ["maths/3/t3"]}} for i in ids]}))
 
 
+QUAL = """games:
+  memory_match:
+    title: "Memory match"
+    types:
+      pairs: {set: CS1, state: testing, since: 2026-12-18, evidence: "x"}
+  shooter:
+    title: "Shooter"
+    types:
+      multiple_choice: {set: CS2, state: qualified, since: 2026-12-18, evidence: "x"}
+      category: {set: CS2, state: testing, since: 2026-12-18, evidence: "x"}
+  sudoku:
+    types:
+      none: {set: none, state: qualified, since: 2026-12-18, evidence: "x"}
+"""
+
+
 def run(root, mind_ids, y0_ids, y7_ids):
     app(root, "game-mind-1", mind=[(i, i) for i in mind_ids])
     app(root, "game-craft-a", years=range(0, 7))
@@ -49,8 +65,9 @@ def run(root, mind_ids, y0_ids, y7_ids):
     minis(root, "y0", y0_ids)
     minis(root, "y7", y7_ids)
     (root / "games.yaml").write_text(YAML)
+    (root / "q.yaml").write_text(QUAL)
     return subprocess.run([sys.executable, str(HERE / "make_catalog.py"), "--apps", str(root / "apps"), "--games", str(root / "games.yaml"),
-                           "--dist", str(root / "dist"), "--out", str(root / "out/catalog.json")], capture_output=True, text=True)
+                           "--dist", str(root / "dist"), "--qualification", str(root / "q.yaml"), "--out", str(root / "out/catalog.json")], capture_output=True, text=True)
 
 
 def main():
@@ -68,6 +85,10 @@ def main():
         assert routes["games"]["shooter"]["builds"] == ["y7"]
         assert routes["games"]["sudoku"]["route"] == "/game/sudoku"
         assert routes["legacy"] == {"ember": "p1", "scout": "y0", "ranger": "y7"}
+        st = {g["slug"]: g["state"] for g in cat["games"]}
+        assert st["memory-match"] == "testing" and st["shooter"] == "testing" and st["sudoku"] == "qualified", st
+        assert st["block-puzzle"] == "not_yet", st  # no factory entry: not_yet, and listed on stderr
+        assert "block_puzzle" in r.stderr, r.stderr
         assert cat["games"][0]["link"].startswith("/")
         text = json.dumps(cat) + json.dumps({k: v for k, v in routes.items() if k != "legacy"})
         for w in ("scout", "ranger", "champion", "ember", "presto", "from", "Craft", "Mind "):

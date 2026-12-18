@@ -113,6 +113,8 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
   @media (min-width: 768px) { .media.fallback img.tileart { width: 96px; height: 96px; } }
   .tbody { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px 12px; min-height: 80px; }
   .ttl { font-size: 1.05rem; line-height: 1.25; font-weight: 700; overflow-wrap: anywhere; }
+  .chip { position: absolute; z-index: 1; top: 8px; left: 8px; padding: 3px 10px; border-radius: 999px; background: var(--pill-bg); color: #FFFFFF; font-size: .75rem; font-weight: 800; line-height: 1.4; }
+  .chip.inl { position: static; align-self: flex-start; margin-bottom: 4px; }
   .meta { font-size: .875rem; font-weight: 500; color: var(--muted); overflow-wrap: anywhere; }
   .meta.topic { font-size: .8125rem; }
   .skel { background: var(--surface-2); border-radius: 20px; aspect-ratio: 4 / 3.9; width: 100%; animation: pulse 1.6s linear infinite; }
@@ -321,6 +323,53 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
     allKnown: function () { return false; }, position: function () { return ''; }
   };
 
+  /* Developer-only switch for the game list (owner, 2026-12-18). Players never see a control, label or mention of it.
+     The address `?show=<list>` picks which games are listed: a comma list of `qualified`, `testing`, `notyet`, or `all`;
+     `?show=reset` clears it. It is remembered in this browser (localStorage `amc.show`) and then dropped from the address.
+     While a list is active, a game that is not qualified carries a small chip. No list = PLAYER_DEFAULT, with no chips.
+     PLAYER_DEFAULT is the ONE place to change what players see: 'everything' (every game, as before) or a list such as
+     'qualified'. Not decided yet (owner): it stays 'everything'. */
+  var PLAYER_DEFAULT = 'everything';
+  var SHOW_KEY = 'amc.show';
+  var SHOW_STATES = ['qualified', 'testing', 'notyet'];
+  var CHIPS = { testing: 'Under testing', notyet: 'Not yet qualified' };
+  function parseShow(v) {
+    var out = [];
+    String(v || '').toLowerCase().split(',').forEach(function (t) {
+      t = t.trim();
+      if (t === 'all') { out = SHOW_STATES.slice(); return; }
+      if (SHOW_STATES.indexOf(t) >= 0 && out.indexOf(t) < 0) out.push(t);
+    });
+    return out;
+  }
+  /* Reads the address once, updates the saved choice, drops `show` from the address. Returns the active list or []. */
+  function initShow() {
+    var raw = null, hadParam = false;
+    try { var u = new URL(location.href); if (u.searchParams.has('show')) { hadParam = true; raw = u.searchParams.get('show'); } } catch (e) { /* old browser */ }
+    var saved = [];
+    try { saved = parseShow(localStorage.getItem(SHOW_KEY)); } catch (e) { /* storage blocked */ }
+    var list = saved;
+    if (hadParam) {
+      var token = String(raw || '').toLowerCase().trim();
+      var parsed = parseShow(raw);
+      if (token === 'reset') list = [];
+      else if (parsed.length) list = parsed;
+      try { if (!list.length) localStorage.removeItem(SHOW_KEY); else localStorage.setItem(SHOW_KEY, list.join(',')); } catch (e) { /* storage blocked: lasts for this view only */ }
+      try { var u2 = new URL(location.href); u2.searchParams.delete('show'); history.replaceState(null, '', u2.pathname + (u2.search || '') + u2.hash); } catch (e) { /* keep the address */ }
+    }
+    return list;
+  }
+  var showList = initShow();
+  function stateKey(g) { return g && g.state === 'qualified' ? 'qualified' : g && g.state === 'testing' ? 'testing' : 'notyet'; }
+  function visibleState(g) {
+    var want = showList.length ? showList : (PLAYER_DEFAULT === 'everything' ? null : parseShow(PLAYER_DEFAULT));
+    return !want || want.indexOf(stateKey(g)) >= 0;
+  }
+  function chipOf(g) {
+    var k = stateKey(g);
+    return showList.length && CHIPS[k] ? CHIPS[k] : '';
+  }
+
   var cat = null;            /* the loaded catalog, or null */
   var st = P.load();         /* saved progress */
   var yearList = [];         /* years that have content, ascending */
@@ -464,7 +513,7 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
   }
 
   /* ---------- tiles ---------- */
-  function artOf(g) {
+  function artOf(g, noChip) {
     var craft = g.kind === 'craft';
     var media = el('span', 'media'); media.style.setProperty('--tint', TINTS[hash(g.gameId) % TINTS.length]);
     var img = el('img', 'tileart'); img.alt = ''; img.width = 400; img.height = 300; img.loading = 'lazy'; img.decoding = 'async';
@@ -476,6 +525,8 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
     };
     img.src = ART + (craft ? g.art : 'tile-' + g.gameId) + '.svg';
     media.appendChild(img);
+    var cp = noChip ? '' : chipOf(g);
+    if (cp) media.appendChild(el('span', 'chip', cp));
     return media;
   }
   function tile(g) {
@@ -487,7 +538,7 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
     var tl = topicLine(g);
     if (tl) body.appendChild(el('span', 'meta topic', tl));
     a.appendChild(body);
-    a.setAttribute('aria-label', g.title + (craft ? ', maths and English' : ', puzzle') + (tl ? ', ' + tl : ''));
+    a.setAttribute('aria-label', g.title + (craft ? ', maths and English' : ', puzzle') + (tl ? ', ' + tl : '') + (chipOf(g) ? ', ' + chipOf(g) : ''));
     li.appendChild(a); return li;
   }
   function grid(list) { var ul = el('ul', 'grid'); list.forEach(function (g) { ul.appendChild(tile(g)); }); return ul; }
@@ -512,15 +563,16 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
     if (!pick) { box.hidden = true; return; }
     var g = pick.g, a = $('heroLink');
     clear(a); a.href = hrefFor(g);
-    a.appendChild(artOf(g));
+    a.appendChild(artOf(g, true));
     var hb = el('span', 'hb');
+    if (chipOf(g)) hb.appendChild(el('span', 'chip inl', chipOf(g)));
     hb.appendChild(el('span', 'kick', pick.back ? 'Welcome back' : 'Today\u2019s pick'));
     hb.appendChild(el('b', 'hl', g.title));
     hb.appendChild(el('span', 'meta', topicLine(g) || (g.kind === 'craft' ? 'Maths and English' : 'Puzzle')));
     a.appendChild(hb);
     var go = el('span', 'go'); go.appendChild(icon('play', 26)); go.appendChild(document.createTextNode('Play'));
     a.appendChild(go);
-    a.setAttribute('aria-label', 'Play ' + g.title + (pick.back ? ', where you left off' : ', today\u2019s pick'));
+    a.setAttribute('aria-label', 'Play ' + g.title + (pick.back ? ', where you left off' : ', today\u2019s pick') + (chipOf(g) ? ', ' + chipOf(g) : ''));
     box.hidden = false;
   }
   /* The year is asked once, after the first game was opened, as a short friendly question (not before play). */
@@ -560,7 +612,7 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
     var all = cat.games.filter(function (g) { return g && typeof g.title === 'string' && typeof g.link === 'string' && (g.kind === 'craft' || g.kind === 'mind'); });
     var q = query.trim().toLowerCase();
     /* B-13: never list a game that has nothing to play for the chosen year (its direct link still opens). */
-    all = all.filter(playsNow);
+    all = all.filter(playsNow).filter(visibleState);
     var shown = q ? all.filter(function (g) { return matches(g, q); }) : all;
     paintHero(all, !q);
     paintYearAsk(!q);

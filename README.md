@@ -106,3 +106,12 @@ game that is behind (it compares each game's `build-info.json` on the site with 
 
 ## factory.ref
 `factory.ref` holds the game-factory commit that every web build uses for `game_core` and the shared games. `scripts/build_game.sh` rewrites the game-factory refs in its temporary copy of the app's `pubspec.yaml` (the app checkout and its pin stay as they are), and `build-info.json` reports it as `gamesCommit`. Move it with each game-factory change the web should have; it must be a commit on game-factory `main`.
+
+## Hidden qualification switch (developers only, 2026-12-18)
+
+`catalog.json` gives every game a `state` (`not_yet`, `testing`, `qualified`), read by `make_catalog.py` from
+`game-factory/registry/qualification.yaml` (the pinned factory checkout; `--qualification` overrides; a game with no factory match is `not_yet`
+and listed on stderr). The list page (`site/index.html`) applies `?show=qualified|testing|notyet`, comma lists, `all` or `reset`;
+the choice is kept in localStorage `amc.show`. Players have no control and no wording for it; with no flag the page lists every game
+exactly as before (`PLAYER_DEFAULT` in index.html is the one place to change that). With a flag active, a game that is not qualified
+carries a chip. Change states only with `game-factory/scripts/qualification.py`.
