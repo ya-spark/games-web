@@ -56,6 +56,14 @@ def main():
         assert run(app, gc).returncode == 0
         index = json.loads((app / "assets/content/index.json").read_text())
         assert "lesson" not in index["packs"][0], "a hidden lesson is left out"
+    # the game-content order wins over the app's own order; app-only topics follow
+    with tempfile.TemporaryDirectory() as t:
+        app, gc = make(Path(t))
+        write(app / "assets/content/topics.yaml", "maths:\n  7:\n    zz_app: Z\n    b_two: B\n")
+        write(gc / "topics.yaml", "maths:\n  7:\n    fractions_ratios: F\n    b_two: B\n")
+        assert run(app, gc).returncode == 0
+        txt = (app / "assets/content/topics.yaml").read_text()
+        assert txt.index("fractions_ratios") < txt.index("b_two") < txt.index("zz_app"), txt
     print("ok: lesson files are skipped as packs and attached to their pack")
 
 

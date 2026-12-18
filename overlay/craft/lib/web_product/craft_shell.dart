@@ -807,6 +807,10 @@ class _CraftShellState extends State<CraftShell> {
                         session: r.session,
                         mode: isQuiz ? MiniGameMode.study : MiniGameMode.game,
                         onAnswered: (res, sess) {},
+                        // After a round with under 60 percent right the quiz summary offers the lesson again.
+                        onOpenLesson: (isQuiz && r.topic != null && _lessons[r.topic!.key] != null)
+                            ? () => _openLesson(r.topic!, first: false)
+                            : null,
                         onScore: (score) {
                           if (scoreCtx.mounted) reportFinalScore(scoreCtx, score);
                         },
