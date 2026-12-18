@@ -67,7 +67,7 @@ def run(root, mind_ids, y0_ids, y7_ids):
     (root / "games.yaml").write_text(YAML)
     (root / "q.yaml").write_text(QUAL)
     return subprocess.run([sys.executable, str(HERE / "make_catalog.py"), "--apps", str(root / "apps"), "--games", str(root / "games.yaml"),
-                           "--dist", str(root / "dist"), "--qualification", str(root / "q.yaml"), "--out", str(root / "out/catalog.json")], capture_output=True, text=True)
+                           "--dist", str(root / "dist"), "--qualification", str(root / "q.yaml"), "--game-content", str(root / "no-gc"), "--out", str(root / "out/catalog.json")], capture_output=True, text=True)
 
 
 def main():

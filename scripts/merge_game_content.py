@@ -98,6 +98,8 @@ def main():
             # game-content holds the teaching order: its topics keep that order, app-only topics follow
             first = [t for t, _ in lst]
             mine.sort(key=lambda e: first.index(e[0]) if e[0] in first else len(first))
+            names = dict(lst)  # and its display names win over the app's older ones
+            mine[:] = [(t, names.get(t, n)) for t, n in mine]
     index_path.write_text(json.dumps(index, indent=1) + "\n")
     write_topics(content / "topics.yaml", topics)
     if (gc / "skills.yaml").exists():

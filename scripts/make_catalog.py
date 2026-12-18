@@ -71,7 +71,7 @@ def free_packs(app_dir):
     return [p for p in index.get("packs", []) if not p.get("product_id") and p.get("status", "live") == "live"]
 
 
-def year_topics(app_dirs):
+def year_topics(app_dirs, gc_dir=None):
     """{year: [topic entries]} for every (subject, year, topic) with a free pack in any Craft app."""
     have, names, order = set(), {}, {}
     for d in app_dirs:
@@ -83,6 +83,25 @@ def year_topics(app_dirs):
                 if tid not in [t for t, _ in order[(subj, yr)]]:
                     order[(subj, yr)].append((tid, name))
                 names[(subj, yr, tid)] = name
+    # game-content (merged into every Craft build, see merge_game_content.py): its live free packs count, and its topic
+    # order and display names win over the older app files; app-only topics follow.
+    if gc_dir is not None and (gc_dir / "topics.yaml").exists():
+        for f in sorted((gc_dir / "packs").glob("*/*.json")):
+            if f.name.endswith(".lesson.json"):
+                continue
+            d = json.loads(f.read_text())
+            if not d.get("product_id") and d.get("status", "live") == "live":
+                have.add((d["subject"], d["year"], d["topic"]))
+        for (subj, yr), lst in read_topics(gc_dir / "topics.yaml").items():
+            cur = order.setdefault((subj, yr), [])
+            first = [t for t, _ in lst]
+            ids = {t for t, _ in cur}
+            cur.extend((t, n) for t, n in lst if t not in ids)
+            cur.sort(key=lambda e: first.index(e[0]) if e[0] in first else len(first))
+            gnames = dict(lst)
+            cur[:] = [(t, gnames.get(t, n)) for t, n in cur]
+            for t, n in cur:
+                names[(subj, yr, t)] = n
     # B-13: a pack topic that topics.yaml does not name is still played (the game lists it after the named ones, by id,
     # like the web shell does); list it here too so "Topic N of M" and the topic list agree with the game.
     for (sj, yr, tid) in sorted(have):
@@ -213,6 +232,8 @@ def main():
     ap.add_argument("--dist", help="folder with the built games (<build>/minigames.json), for the learning game cards")
     ap.add_argument("--qualification", default=str(Path(__file__).resolve().parent.parent.parent / "game-factory/registry/qualification.yaml"),
                     help="game-factory registry/qualification.yaml (default: the game-factory checkout next to games-web)")
+    ap.add_argument("--game-content", default=str(Path(__file__).resolve().parent.parent.parent / "game-content"),
+                    help="game-content checkout: its topics and packs are merged into every Craft build, so the catalog lists them too")
     ap.add_argument("--out", required=True)
     ap.add_argument("--site", default=SITE, help="public origin, for sitemap.xml")
     a = ap.parse_args()
@@ -266,7 +287,7 @@ def main():
         routes["learn"] = {"kind": "learn", "title": "Learn", "gameId": "quick_quiz", "route": "/learn", "builds": craft_ids}
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     out = {"format": 3, "generatedAt": now, "builds": builds, "craft": craft,
-           "years": year_topics(craft_dirs), "games": games}
+           "years": year_topics(craft_dirs, Path(a.game_content) if Path(a.game_content, "topics.yaml").exists() else None), "games": games}
     outp = Path(a.out)
     outp.parent.mkdir(parents=True, exist_ok=True)
     outp.write_text(json.dumps(out, indent=1) + "\n")
