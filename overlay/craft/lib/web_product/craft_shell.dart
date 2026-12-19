@@ -10,7 +10,7 @@ import 'package:flutter/services.dart';
 
 import '../core/services.dart';
 import 'package:game_core/engine/engine.dart';
-import 'package:game_core/kit/kit.dart' show RoundFlowScope, NextTopicScreen;
+import 'package:game_core/kit/kit.dart' show RoundFlowScope, NextTopicScreen, GameToastLayer, GameToastMessage;
 import 'package:game_core/kit/kit.dart' show LessonScreen, TopicLessonPage;
 import '../ui/game_registry.dart';
 import '../ui/kit/ds_art.dart';
@@ -76,16 +76,27 @@ class _Round {
   final MiniGame game;
 
   /// The activity and difficulty this round counts for (every answer feeds the pass rule); null: nothing is counted
-  /// (a mixed round, or a game with too few questions at a difficulty).
-  final AutoStep? step;
+  /// (a mixed round, or a game with too few questions at a difficulty). The struggle ladder may move it mid-run
+  /// (a lower difficulty, or another activity in Auto select); the session's refill follows.
+  AutoStep? step;
+
+  /// Follows an endless run (Door runner) for the struggle ladder; null for a round of fixed length.
+  StruggleLadder? ladder;
+
+  /// The lower difficulty was already offered to a student who fixed the difficulty (offered once per activity).
+  bool offeredLower = false;
 
   /// Answers given in this round (the first-screen strip of a chosen topic shows until the first one).
   int answers = 0;
   final QuizSession session;
-  final TopicRef? topic;
+  TopicRef? topic;
   final String? mixed;
   final int epoch;
 }
+
+/// Games whose run goes on until the student passes (8 of the last 10): they ask the session for more questions
+/// (`QuizSession.extend`). A game is added here when it is reworked to the endless run (docs/queue/auto-select-per-game.md).
+const Set<String> _endlessGames = {'door_runner'};
 
 enum _Screen { playing, needYear, allDone, ended, empty, unsupported, topicPage, nextTopic }
 
@@ -192,6 +203,10 @@ class _CraftShellState extends State<CraftShell> {
   bool _proposalShown = false;
   bool _proposalStopped = false;
   final Map<String, List<ActivityOffer>> _offersCache = {};
+
+  /// The toast on the playing screen (struggle ladder: "Let's try a bit easier"), hidden by itself.
+  GameToastMessage? _toast;
+  int _toastSeq = 0;
 
   /// Set by a year button on the unsupported screen: when the saved year changes, open this game on this topic
   /// (the first one the game can play in that year) instead of the default topic.
@@ -585,7 +600,8 @@ class _CraftShellState extends State<CraftShell> {
       _gameId = game.id;
       _lessonView = null;
       _screen = _Screen.playing;
-      _round = _Round(game, session, topic, null, ++_epoch, step: step, startAtOnce: _takeStartAtOnce());
+      _round = _attachRun(_Round(game, session, topic, null, ++_epoch, step: step, startAtOnce: _takeStartAtOnce()));
+      _toast = null;
     });
   }
 
@@ -616,7 +632,127 @@ class _CraftShellState extends State<CraftShell> {
           });
         }
       }
+      if (!was && !now) _struggle(r, r.ladder?.answer(correct) ?? StruggleAction.none);
     }
+    setState(() {});
+  }
+
+  /// Makes the run of [r] endless when its game supports it: the session asks [_moreQuestions] for more questions
+  /// (never one of the last 10) and the struggle ladder follows the answers.
+  _Round _attachRun(_Round r) {
+    final step = r.step;
+    if (step == null || r.topic == null || !_endlessGames.contains(r.game.id)) return r;
+    r.ladder = StruggleLadder(step.difficulty);
+    r.session.refill = (count, avoid) => _moreQuestions(r, count, avoid);
+    return r;
+  }
+
+  /// More questions for the activity and difficulty [r] plays now, none of them in [avoid], in random order.
+  List<PoolItem> _moreQuestions(_Round r, int count, Set<String> avoid) {
+    final t = r.topic, step = r.step;
+    if (t == null || step == null) return const [];
+    final pool = [
+      for (final p in widget.open)
+        if (p.subject == t.subject &&
+            p.year == t.year &&
+            p.topic == t.id &&
+            p.item.difficulty == step.difficulty.itemValue &&
+            r.game.itemTypes.contains(p.item.type) &&
+            r.game.canPlay(p) &&
+            !avoid.contains(p.id))
+          p,
+    ]..shuffle(Random());
+    return pool.take(count).toList();
+  }
+
+  /// A toast over the game (struggle ladder). [onAction] gives it a button; it hides by itself either way.
+  void _showToast(String text, {String? actionLabel, VoidCallback? onAction}) {
+    setState(() => _toast = GameToastMessage(++_toastSeq, text, actionLabel: actionLabel, onAction: onAction, duration: Duration(seconds: actionLabel == null ? 5 : 8)));
+  }
+
+  /// The difficulty selector value that fixes [d].
+  static DifficultyMode _modeOf(Difficulty d) => switch (d) {
+        Difficulty.easy => DifficultyMode.easy,
+        Difficulty.medium => DifficultyMode.medium,
+        Difficulty.hard => DifficultyMode.hard,
+      };
+
+  /// What the struggle ladder decided after an answer (game_core `StruggleLadder`, `StruggleWords`).
+  ///
+  ///  * Lower difficulty: when the game picks the difficulty (Auto select in the selector) it simply goes there and says
+  ///    so; when the student hard-set the difficulty it is only OFFERED (a button on the toast, never forced).
+  ///  * Even easy not passed: the activity and difficulty are marked STRUGGLING in `amc.auto` (retried later in the Auto
+  ///    select circle). In Auto select the run moves to a different activity (this game first, then another game); a
+  ///    hand-picked topic is never swapped without Auto select: it is marked, the toast says so, and the run goes on.
+  void _struggle(_Round r, StruggleAction a) {
+    final step = r.step, ladder = r.ladder, t = r.topic, year = widget.year;
+    if (a.isNone || step == null || ladder == null || t == null || year == null) return;
+    final offer = _offersFor(r.game, year).where((o) => o.key == step.activityKey).firstOrNull;
+    if (a.kind == StruggleKind.lower) {
+      // The target is the next lower difficulty this game offers and the student has NOT completed yet: a completed one
+      // proved nothing is left to gain there (Auto select only opens a difficulty after the one below is passed), so it
+      // is skipped; when none is left the ladder goes straight to its last step.
+      Difficulty? to = a.to;
+      while (to != null && !((offer?.offers(to) ?? false) && !_autoProgress.of(step.activityKey).of(to).complete)) {
+        to = to.index > 0 ? Difficulty.values[to.index - 1] : null;
+      }
+      if (to != null) {
+        if (_mode.fixed == null) {
+          r.step = AutoStep(step.activityKey, to);
+          if (_auto) _autoStep = r.step;
+          ladder.moveTo(to);
+          r.session.replaceQueue();
+          _showToast(StruggleWords.lowered(to));
+          return;
+        }
+        // The student fixed the difficulty: offer the lower one once (a button on the toast, never forced). If it is
+        // ignored and the run still struggles 20 answers later, the next check goes on to the last step below.
+        if (!r.offeredLower) {
+          r.offeredLower = true;
+          ladder.snooze();
+          final target = to;
+          _showToast(StruggleWords.offerLower(target), actionLabel: StruggleWords.offerLowerAction(target), onAction: () => _setMode(_modeOf(target)));
+          return;
+        }
+      }
+    }
+    // Even the easiest is not passed: remember it as struggling.
+    final already = _autoProgress.isStruggling(step.activityKey, step.difficulty);
+    _autoProgress = _autoProgress.markStruggling(step.activityKey, step.difficulty);
+    storageSet(autoKey, _autoProgress.encode());
+    ladder.restart();
+    if (!_auto) {
+      if (!already) _showToast(StruggleWords.marked);
+      setState(() {});
+      return;
+    }
+    // Auto select: a different activity of this game, else another game.
+    final here = AutoSelect.next(_offersFor(r.game, year), _autoProgress, only: _mode.fixed, exclude: {step.activityKey});
+    if (here != null) {
+      final next = _topicOfKey(year, here.activityKey);
+      if (next != null) {
+        r.topic = next;
+        r.offeredLower = false;
+        r.step = here;
+        _autoStep = here;
+        ladder.moveTo(here.difficulty);
+        r.session.replaceQueue();
+        widget.state.played(r.game.id, next.key);
+        saveWebState(widget.state);
+        _showToast(StruggleWords.comeBackLater);
+        return;
+      }
+    }
+    for (final g in _otherGames) {
+      if (g.id == r.game.id) continue;
+      final s = AutoSelect.next(_offersFor(g, year), _autoProgress, only: _mode.fixed, exclude: {step.activityKey});
+      if (s == null) continue;
+      _startAutoStep(g, s, lessonChecked: true).then((_) {
+        if (mounted) _showToast(StruggleWords.comeBackLater);
+      });
+      return;
+    }
+    _showToast(StruggleWords.marked);
     setState(() {});
   }
 
@@ -723,6 +859,9 @@ class _CraftShellState extends State<CraftShell> {
   /// difficulty, the same in every game).
   List<bool> _marksOf(String key) => [for (final d in Difficulty.values) _autoProgress.of(key).of(d).complete];
 
+  /// Easy, medium, hard of a topic marked struggling (amber, not green; retried later in Auto select).
+  List<bool> _struggleOf(String key) => [for (final d in Difficulty.values) _autoProgress.of(key).of(d).struggling];
+
   /// The games (Learn first, then the catalog order) that can run [t] at the difficulty in force, other than [game].
   List<MiniGame> _alsoPlays(TopicRef t, MiniGame game) {
     final year = t.year;
@@ -755,7 +894,7 @@ class _CraftShellState extends State<CraftShell> {
       padding: const EdgeInsets.symmetric(horizontal: 8),
       child: Row(
         children: [
-          DifficultyMarks(key: const Key('web.topicStrip.marks'), marks: marks, active: r.step?.difficulty),
+          DifficultyMarks(key: const Key('web.topicStrip.marks'), marks: marks, struggling: _struggleOf(t.key), active: r.step?.difficulty),
           if (others.isNotEmpty) ...[
             const SizedBox(width: 10),
             Expanded(
@@ -954,7 +1093,8 @@ class _CraftShellState extends State<CraftShell> {
     setState(() {
       _gameId = game.id;
       _screen = _Screen.playing;
-      _round = _Round(game, round, t, mixed, ++_epoch, step: step, startAtOnce: _takeStartAtOnce());
+      _round = _attachRun(_Round(game, round, t, mixed, ++_epoch, step: step, startAtOnce: _takeStartAtOnce()));
+      _toast = null;
     });
   }
 
@@ -1104,6 +1244,7 @@ class _CraftShellState extends State<CraftShell> {
           autoActive: _auto,
           autoNote: _autoNote(),
           marks: {for (final t in topics) t.key: _marksOf(t.key)},
+          struggling: {for (final t in topics) t.key: _struggleOf(t.key)},
         ),
       DifficultyButton(mode: _mode, onPick: _setMode),
       if (cur != null && _gameId == _quiz && _lessons[cur.key] != null)
@@ -1251,7 +1392,8 @@ class _CraftShellState extends State<CraftShell> {
         final r = _round;
         if (r == null) return const Center(child: CircularProgressIndicator());
         final isQuiz = r.game.id == quickQuizGame.id;
-        return Column(
+        return Stack(children: [
+        Column(
           children: [
             if (_auto) _autoBar(r) else if (r.topic != null && r.answers == 0) _topicStrip(r),
             Expanded(
@@ -1313,7 +1455,15 @@ class _CraftShellState extends State<CraftShell> {
               ),
             ),
           ],
-        );
+        ),
+        GameToastLayer(
+          top: _auto ? 0 : 56,
+          message: _toast,
+          onHidden: (id) {
+            if (_toast?.id == id && mounted) setState(() => _toast = null);
+          },
+        ),
+        ]);
     }
   }
 
