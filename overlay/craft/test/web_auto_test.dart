@@ -130,11 +130,9 @@ void main() {
     // saved on this device
     final p = AutoProgress.parse(memoryStorage['amc.auto']);
     expect(p.of('maths/7/alpha').easy.complete, isTrue);
-    // the Learn summary first, its Done opens the shared next-topic card (no separate "Next up" bar any more)
+    // the shared next-topic card shows by itself (no separate "Next up" bar any more)
     expect(find.byKey(const Key('web.auto.nextUp')), findsNothing);
-    await tester.tap(find.byKey(const Key('quiz.next')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump(const Duration(milliseconds: 1200));
     expect(find.byKey(NextTopicIds.card), findsOneWidget);
     expect(find.text('Easy passed in Alpha activity!'), findsOneWidget);
     expect(find.text('Next: Beta activity, easy'), findsOneWidget);
@@ -155,10 +153,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
     await _answer(tester, 10);
-    await tester.pump(const Duration(milliseconds: 200));
-    await tester.tap(find.byKey(const Key('quiz.next')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 700));
+    await tester.pump(const Duration(milliseconds: 1800));
     await tester.tap(find.byKey(NextTopicIds.stop));
     await tester.pump(const Duration(seconds: 8));
     expect(find.byKey(NextTopicIds.card), findsOneWidget);

@@ -602,6 +602,16 @@ class _CraftShellState extends State<CraftShell> {
         _proposal = _plan(year, r.game).withPassed(step.difficulty, r.topic?.title);
         _proposalShown = false;
         _proposalStopped = false;
+        // A turn-based game (the Learn quiz) shows the next-topic card a moment after the passing answer, so the
+        // answer's feedback is seen; a real-time game (Door runner) is never cut short: its own results show the card.
+        if (r.game.id == quickQuizGame.id) {
+          final epoch = r.epoch;
+          Future<void>.delayed(const Duration(milliseconds: 1100), () {
+            if (mounted && _round?.epoch == epoch && _proposal != null && _screen == _Screen.playing) {
+              setState(() => _screen = _Screen.nextTopic);
+            }
+          });
+        }
       }
     }
     setState(() {});
