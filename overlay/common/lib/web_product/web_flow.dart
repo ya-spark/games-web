@@ -9,7 +9,7 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
-import 'package:game_core/kit/kit.dart' show RoundFlow;
+import 'package:game_core/kit/kit.dart' show NextUp, RoundFlow;
 
 import 'web_catalog.dart';
 import 'web_platform.dart';
@@ -76,6 +76,8 @@ class WebRoundFlow extends RoundFlow {
     required this.year,
     required this.onOpen,
     this.onAgain,
+    this.nextUpOf,
+    this.onOpenNextUp,
     this.fallback = const [],
   }) {
     loadWebCatalog().then((c) {
@@ -95,11 +97,27 @@ class WebRoundFlow extends RoundFlow {
   final VoidCallback? onAgain;
   final List<CatalogGame> fallback;
 
+  /// What to propose after a passed round: the next topic in this game, or only when it has none, a topic in another
+  /// game (`proposeNextUp` in game_core, the one rule for every game). Null: the shell has no topics (the puzzle games).
+  final NextUp? Function()? nextUpOf;
+
+  /// Starts the proposed topic (in this game or the other one).
+  final void Function(NextUp up)? onOpenNextUp;
+
   WebCatalog? _catalog;
   CatalogGame? _next;
 
   @override
   String? get nextGameTitle => _next?.title;
+
+  @override
+  NextUp? get nextUp => nextUpOf?.call();
+
+  @override
+  void playNextUp() {
+    final u = nextUp;
+    if (u != null) onOpenNextUp?.call(u);
+  }
 
   @override
   bool get canPlayAgain => onAgain != null;

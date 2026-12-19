@@ -3,12 +3,14 @@
 // rules dialog opens by itself; afterwards a Rules button reopens it. The only thing remembered is one small flag per
 // game in the browser (no progress, no account). The text is the apps' own (web_rules_data.dart, generated).
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'web_bar.dart';
 import 'web_platform.dart';
+import 'web_progress_view.dart' show readBest;
 import 'web_rules_data.dart';
 import 'web_rules_model.dart';
 import 'web_shell_layout.dart';
@@ -77,6 +79,7 @@ class RulesGate extends StatefulWidget {
     this.actions = const [],
     this.autoOpen = true,
     this.yearTopicKeys = const [],
+    this.title,
   });
   final String gameId;
 
@@ -88,6 +91,9 @@ class RulesGate extends StatefulWidget {
   final Widget child;
   final List<Widget> actions;
 
+  /// The short line the phone top bar shows next to the menu button (the game, and the activity when there is one).
+  final String? title;
+
   @override
   State<RulesGate> createState() => _RulesGateState();
 }
@@ -97,10 +103,15 @@ class _RulesGateState extends State<RulesGate> {
   // Enter and Space go to the game's Start button; the banner goes away at the first key or tap, or after 25 seconds.
   bool _banner = false;
   Timer? _hide;
+  final GlobalKey<ScaffoldState> _scaffold = GlobalKey<ScaffoldState>();
+
+  /// The best score of this game, kept up to date by the layout under the bar (the phone bar shows it).
+  final ValueNotifier<int?> _best = ValueNotifier<int?>(null);
 
   @override
   void initState() {
     super.initState();
+    _best.value = readBest(storageGet, widget.gameId);
     if (widget.autoOpen && webRules.containsKey(widget.gameId) && !_seen(widget.gameId)) {
       _banner = true;
       _markSeen(widget.gameId);
@@ -124,62 +135,205 @@ class _RulesGateState extends State<RulesGate> {
   void dispose() {
     _hide?.cancel();
     HardwareKeyboard.instance.removeHandler(_onKey);
+    _best.dispose();
     super.dispose();
+  }
+
+  /// A tap on something inside the phone menu: let it act (a dialog, a pop-up, a page change), then slide the menu away.
+  void _closeMenuSoon() {
+    Future<void>.delayed(const Duration(milliseconds: 220), () {
+      if (mounted) _scaffold.currentState?.closeDrawer();
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final has = webRules.containsKey(widget.gameId);
+    final size = MediaQuery.sizeOf(context);
+    final compact = webCompact(size);
     // On a phone-wide bar (under 520) "All games" and "Rules" are icons, so the Game menu keeps its room (B-05).
-    final narrow = MediaQuery.sizeOf(context).width < 520;
-    return Column(
-      children: [
-        Material(
-          color: Theme.of(context).colorScheme.surfaceContainerHighest,
-          child: SafeArea(
-            bottom: false,
-            child: SizedBox(
-              height: 44,
-              child: Row(
-                children: [
-                  BarButton(
-                    key: const Key('web.allGames'),
-                    color: BarColors.allGames,
-                    onPressed: () => navigateTo('/'),
-                    icon: Icons.apps,
-                    iconOnly: narrow,
-                    label: 'All games',
-                  ),
-                  Expanded(
-                    child: SingleChildScrollView(
-                      key: const Key('web.bar.actions'),
-                      scrollDirection: Axis.horizontal,
-                      child: Row(children: widget.actions),
-                    ),
-                  ),
-                  if (has)
-                    BarButton(
-                      key: const Key('web.rules.button'),
-                      color: BarColors.rules,
-                      onPressed: () => showWebRules(context, widget.gameId),
-                      icon: Icons.help_outline,
-                      iconOnly: narrow,
-                      label: 'Rules',
-                    ),
-                ],
+    final narrow = size.width < 520;
+    return Scaffold(
+      key: _scaffold,
+      backgroundColor: Colors.transparent,
+      resizeToAvoidBottomInset: false,
+      // The phone menu: Home first, then every bar control, Rules, then the progress panel and the versions.
+      drawer: compact ? _menuDrawer(context, has) : null,
+      body: Column(
+        children: [
+          Material(
+            color: Theme.of(context).colorScheme.surfaceContainerHighest,
+            child: SafeArea(
+              bottom: false,
+              child: SizedBox(
+                height: 44,
+                child: compact ? _compactBar(context) : _fullBar(context, has, narrow),
               ),
             ),
           ),
+          if (_banner && has) _howToBanner(context),
+          Expanded(
+            child: Listener(
+              behavior: HitTestBehavior.translucent,
+              onPointerDown: (_) => _dismiss(),
+              child: WebPanelsLayout(
+                gameId: widget.gameId,
+                yearTopicKeys: widget.yearTopicKeys,
+                showStrip: !compact,
+                bestOut: _best,
+                child: widget.child,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _fullBar(BuildContext context, bool has, bool narrow) => Row(
+        children: [
+          BarButton(
+            key: const Key('web.allGames'),
+            color: BarColors.allGames,
+            onPressed: () => navigateTo('/'),
+            icon: Icons.apps,
+            iconOnly: narrow,
+            label: 'All games',
+          ),
+          Expanded(
+            child: SingleChildScrollView(
+              key: const Key('web.bar.actions'),
+              scrollDirection: Axis.horizontal,
+              child: Row(children: widget.actions),
+            ),
+          ),
+          if (has)
+            BarButton(
+              key: const Key('web.rules.button'),
+              color: BarColors.rules,
+              onPressed: () => showWebRules(context, widget.gameId),
+              icon: Icons.help_outline,
+              iconOnly: narrow,
+              label: 'Rules',
+            ),
+        ],
+      );
+
+  /// The phone top bar: one menu button (it opens the drawer; it never leaves the page), the game and activity name,
+  /// and the best score when the game has one. Home is an item inside the menu.
+  Widget _compactBar(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Row(
+      children: [
+        IconButton(
+          key: const Key('web.menu.button'),
+          tooltip: 'Menu',
+          iconSize: 26,
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 44),
+          onPressed: () => _scaffold.currentState?.openDrawer(),
+          icon: const Icon(Icons.menu),
         ),
-        if (_banner && has) _howToBanner(context),
         Expanded(
-          child: Listener(
-            behavior: HitTestBehavior.translucent,
-            onPointerDown: (_) => _dismiss(),
-            child: WebPanelsLayout(gameId: widget.gameId, yearTopicKeys: widget.yearTopicKeys, child: widget.child),
+          child: Text(
+            widget.title ?? webGameTitle(widget.gameId),
+            key: const Key('web.menu.title'),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: scheme.onSurface),
           ),
         ),
+        ValueListenableBuilder<int?>(
+          valueListenable: _best,
+          builder: (context, best, _) => best == null
+              ? const SizedBox.shrink()
+              : Container(
+                  key: const Key('web.menu.best'),
+                  margin: const EdgeInsets.only(right: 10),
+                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                  decoration: ShapeDecoration(color: scheme.primaryContainer, shape: const StadiumBorder()),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(Icons.flag_rounded, size: 14, color: scheme.onPrimaryContainer),
+                    const SizedBox(width: 3),
+                    Text('Best $best', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: scheme.onPrimaryContainer)),
+                  ]),
+                ),
+        ),
       ],
+    );
+  }
+
+  Widget _menuDrawer(BuildContext context, bool has) {
+    final scheme = Theme.of(context).colorScheme;
+    final width = math.min(340.0, MediaQuery.sizeOf(context).width * 0.88);
+    return Drawer(
+      key: const Key('web.menu.drawer'),
+      width: width,
+      child: SafeArea(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 4, 0),
+              child: Row(
+                children: [
+                  Expanded(child: Semantics(header: true, child: Text('Menu', style: Theme.of(context).textTheme.titleMedium))),
+                  IconButton(
+                    key: const Key('web.menu.close'),
+                    tooltip: 'Close menu',
+                    onPressed: () => _scaffold.currentState?.closeDrawer(),
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                children: [
+                  // Home is an item here, not the menu button's job (the old hamburger went straight to the home page).
+                  ListTile(
+                    key: const Key('web.menu.home'),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                    leading: Icon(Icons.home_rounded, color: scheme.primary),
+                    title: const Text('Home'),
+                    subtitle: const Text('All games'),
+                    onTap: () => navigateTo('/'),
+                  ),
+                  const Divider(height: 8),
+                  const SizedBox(height: 4),
+                  for (final a in widget.actions)
+                    Listener(
+                      behavior: HitTestBehavior.translucent,
+                      onPointerUp: (_) => _closeMenuSoon(),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 3),
+                        child: Align(alignment: Alignment.centerLeft, child: a),
+                      ),
+                    ),
+                  if (has)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 3),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: BarButton(
+                          key: const Key('web.rules.button'),
+                          color: BarColors.rules,
+                          onPressed: () {
+                            _scaffold.currentState?.closeDrawer();
+                            showWebRules(context, widget.gameId);
+                          },
+                          icon: Icons.help_outline,
+                          label: 'Rules',
+                        ),
+                      ),
+                    ),
+                  const SizedBox(height: 12),
+                  WebSidePanel(gameId: widget.gameId, yearTopicKeys: widget.yearTopicKeys, embedded: true),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -225,4 +379,10 @@ class _RulesGateState extends State<RulesGate> {
       ),
     );
   }
+}
+
+/// A readable name for a game id when the shell gives no title: `door_runner` gives `Door runner`.
+String webGameTitle(String id) {
+  final s = id.replaceAll('_', ' ').trim();
+  return s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
 }

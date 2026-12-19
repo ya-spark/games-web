@@ -38,12 +38,21 @@
     var get = function (k) { try { return root.localStorage.getItem(k); } catch (e) { return null; } };
     var v = view(get, []);
     while (host.firstChild) host.removeChild(host.firstChild);
+    // A night-sky card first: the number of stars lit and ten stars that fill (same look as the game page panel).
+    var card = el('div', 'pcard');
+    var big = el('div', 'pbigrow');
+    big.appendChild(el('span', 'pbig', String(v.stars)));
+    big.appendChild(el('span', 'pbiglabel', 'stars lit'));
+    card.appendChild(big);
+    card.appendChild(el('div', 'pstarted', v.started + ' started'));
+    var stars = el('div', 'pstarrow');
+    stars.setAttribute('aria-hidden', 'true');
+    for (var i = 0; i < 10; i++) stars.appendChild(el('span', i < Math.min(v.stars, 10) ? 'lit' : 'dim', i < Math.min(v.stars, 10) ? '\u2605' : '\u2606'));
+    card.appendChild(stars);
+    if (v.coins !== null) card.appendChild(el('div', 'pstarted', v.coins + ' coins'));
+    host.appendChild(card);
     var box = el('div', 'pbox');
-    box.appendChild(el('h2', 'ptitle', 'All games'));
-    function row(l, val) { var r = el('div', 'prow'); r.appendChild(el('span', null, l)); r.appendChild(el('b', null, String(val))); box.appendChild(r); }
-    row('Stars lit', v.stars); row('Topics started', v.started);
-    if (v.coins !== null) row('Coins', v.coins);
-    row('Achievements', v.earned + ' of 6');
+    box.appendChild(el('h2', 'ptitle', 'Achievements  ' + v.earned + ' of 6'));
     var ul = el('ul', 'pach');
     v.achievements.forEach(function (a) {
       var li = el('li', a.earned ? 'on' : 'off', a.label);

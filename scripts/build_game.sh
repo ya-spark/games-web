@@ -115,16 +115,7 @@ python3 "$ROOT/scripts/web_names.py" "$TMP/app/build/web" || echo "WARNING: coul
 CONTENT_SHA="$(git -C "${GAME_CONTENT_DIR:-$ROOT/../game-content}" log -1 --format=%H -- packs skills.yaml topics.yaml skill_names.yaml catalogue.yaml catalogue.json 2>/dev/null || echo unknown)"
 printf '{"slug":"%s","app":"%s","appCommit":"%s","gamesCommit":"%s","gamesWebCommit":"%s","contentCommit":"%s","builtAt":"%s"}\n' \
   "$SLUG" "$REPO" "$APP_SHA" "$FACTORY_SHA" "$WEB_SHA" "$CONTENT_SHA" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > build/web/build-info.json
-# Version badge: a tiny fixed label on the game page (app commit, site commit) so what is deployed can be checked at a glance.
-python3 - "$TMP/app/build/web/index.html" "${APP_SHA:0:7}" "${FACTORY_SHA:0:7}" "${WEB_SHA:0:7}" <<'PY'
-import sys
-p, a, g, w = sys.argv[1:5]
-s = open(p).read()
-tag = ('<div id="build-version" aria-hidden="true" style="position:fixed;left:6px;bottom:4px;z-index:2147483647;'
-       'pointer-events:none;font:10px/1 monospace;color:#fff;background:rgba(0,0,0,.45);padding:2px 5px;border-radius:4px">'
-       'app ' + a + ' · games ' + g + ' · site ' + w + '</div>')
-assert '</body>' in s
-open(p, 'w').write(s.replace('</body>', tag + '</body>', 1))
-PY
+# Versions (owner, 2026-12-19): no label is drawn over the page any more. The app, games and site commits above are in
+# build-info.json, and the web shell reads that file and shows them at the bottom of the left panel (phone: the menu).
 rm -rf "$OUT"; mkdir -p "$(dirname "$OUT")"; cp -R build/web "$OUT"
 echo "Built $SLUG into $OUT"

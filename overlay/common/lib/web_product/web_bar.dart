@@ -211,8 +211,9 @@ class GameMenuButton extends StatelessWidget {
   }
 }
 
-/// Topic button: opens a sheet with the year's topics and their state. Tapping a topic opens it; the check button
-/// starts the "prove it" check (or undoes `known`).
+/// Activity button: opens a dialog with "Auto select" first and then the year's activities and their state. Tapping
+/// one opens it; the check button starts the "prove it" check (or undoes `known`). The dialog is a bounded, centred card
+/// (all four edges on screen, its list scrolls inside it) so nothing is cut at the bottom of a window or a phone.
 class TopicButton extends StatelessWidget {
   const TopicButton({
     super.key,
@@ -225,6 +226,10 @@ class TopicButton extends StatelessWidget {
     this.lessonKeys = const {},
     this.updatedKeys = const {},
     this.onLesson,
+    this.onAuto,
+    this.autoActive = false,
+    this.autoNote,
+    this.iconOnly = false,
   });
   final List<TopicRef> topics;
   final WebState state;
@@ -239,16 +244,24 @@ class TopicButton extends StatelessWidget {
   final Set<String> updatedKeys;
   final ValueChanged<TopicRef>? onLesson;
 
+  /// The first entry, "Auto select": null hides nothing but shows it as not available. [autoActive]: it is the mode now.
+  final VoidCallback? onAuto;
+  final bool autoActive;
+
+  /// The line under "Auto select" (for example the activity and difficulty it plays next).
+  final String? autoNote;
+  final bool iconOnly;
+
   @override
   Widget build(BuildContext context) => BarButton(
         key: const Key('web.bar.topic'),
         color: BarColors.topic,
+        iconOnly: iconOnly,
         onPressed: topics.isEmpty
             ? null
-            : () => showModalBottomSheet<void>(
-                  context: context,
-                  isScrollControlled: true,
-                  builder: (ctx) => TopicSheet(
+            : () => showTopicDialog(
+                  context,
+                  (ctx) => TopicSheet(
                     topics: topics,
                     state: state,
                     current: current,
@@ -268,13 +281,33 @@ class TopicButton extends StatelessWidget {
                             Navigator.of(ctx).pop();
                             onLesson!(t);
                           },
+                    onAuto: onAuto == null
+                        ? null
+                        : () {
+                            Navigator.of(ctx).pop();
+                            onAuto!();
+                          },
+                    autoActive: autoActive,
+                    autoNote: autoNote,
+                    onClose: () => Navigator.of(ctx).pop(),
                   ),
                 ),
-        icon: Icons.list_alt,
-        leading: current != null && TopicArt.has(current!.id) ? TopicArt(current!.id, size: 24) : null,
-        label: label ?? current?.title ?? 'Topic',
+        icon: autoActive ? Icons.auto_mode : Icons.list_alt,
+        leading: !autoActive && current != null && TopicArt.has(current!.id) ? TopicArt(current!.id, size: 24) : null,
+        label: autoActive ? 'Auto select' : (label ?? current?.title ?? 'Activity'),
       );
 }
+
+/// Shows [builder] in a bounded dialog card: at most 640 wide, never taller than the window minus its margins.
+Future<T?> showTopicDialog<T>(BuildContext context, WidgetBuilder builder) => showDialog<T>(
+      context: context,
+      builder: (ctx) => Dialog(
+        key: const Key('web.topicDialog'),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
+        clipBehavior: Clip.antiAlias,
+        child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 640), child: builder(ctx)),
+      ),
+    );
 
 class TopicSheet extends StatelessWidget {
   const TopicSheet({
@@ -287,6 +320,10 @@ class TopicSheet extends StatelessWidget {
     this.lessonKeys = const {},
     this.updatedKeys = const {},
     this.onLesson,
+    this.onAuto,
+    this.autoActive = false,
+    this.autoNote,
+    this.onClose,
   });
   final List<TopicRef> topics;
   final WebState state;
@@ -296,30 +333,61 @@ class TopicSheet extends StatelessWidget {
   final Set<String> lessonKeys;
   final Set<String> updatedKeys;
   final ValueChanged<TopicRef>? onLesson;
+  final VoidCallback? onAuto;
+  final bool autoActive;
+  final String? autoNote;
+  final VoidCallback? onClose;
 
   static String _cap(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
 
   @override
   Widget build(BuildContext context) {
-    final height = MediaQuery.of(context).size.height * 0.75;
     String? subject;
-    return SafeArea(
-      child: SizedBox(
-        height: height,
-        child: ListView(
-          key: const Key('web.topicSheet'),
-          children: [
-            for (var i = 0; i < topics.length; i++) ...[
-              if (topics[i].subject != subject)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                  child: Text(_cap(subject = topics[i].subject), style: Theme.of(context).textTheme.titleSmall),
-                ),
-              _row(context, topics[i], i),
+    final scheme = Theme.of(context).colorScheme;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 4, 0),
+          child: Row(
+            children: [
+              Expanded(child: Semantics(header: true, child: Text('Choose an activity', style: Theme.of(context).textTheme.titleMedium))),
+              IconButton(key: const Key('web.topicSheet.close'), tooltip: 'Close', onPressed: onClose, icon: const Icon(Icons.close)),
             ],
-          ],
+          ),
         ),
-      ),
+        Flexible(
+          child: ListView(
+            key: const Key('web.topicSheet'),
+            shrinkWrap: true,
+            padding: const EdgeInsets.only(bottom: 12),
+            children: [
+              // Auto select is the first entry: the game picks the next activity and difficulty.
+              ListTile(
+                key: const Key('web.topic.auto'),
+                enabled: onAuto != null,
+                selected: autoActive,
+                selectedTileColor: scheme.primaryContainer.withValues(alpha: 0.45),
+                leading: Icon(Icons.auto_mode, color: onAuto == null ? null : scheme.primary),
+                title: const Text('Auto select'),
+                subtitle: Text(onAuto == null
+                    ? 'Not available for this year yet'
+                    : (autoNote ?? 'The game picks the next activity for you, easy first')),
+                onTap: onAuto,
+              ),
+              const Divider(height: 1),
+              for (var i = 0; i < topics.length; i++) ...[
+                if (topics[i].subject != subject)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                    child: Text(_cap(subject = topics[i].subject), style: Theme.of(context).textTheme.titleSmall),
+                  ),
+                _row(context, topics[i], i),
+              ],
+            ],
+          ),
+        ),
+      ],
     );
   }
 

@@ -225,6 +225,7 @@ class _MindGameScreenState extends State<MindGameScreen> {
     return RulesGate(
       key: ValueKey('gate.$_id'),
       gameId: _id,
+      title: g.title,
       actions: [
         CatalogGameMenu(
           currentSlug: _slug,

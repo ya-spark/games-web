@@ -5,6 +5,8 @@
 //   this game : best score (`amc.best.<gameId>`)
 import 'dart:convert';
 
+import 'package:game_core/engine/content/auto_select.dart';
+
 import 'web_state_model.dart';
 
 class Achievement {
@@ -18,6 +20,12 @@ class Achievement {
 const String provedKey = 'amc.proved';
 const String bestKeyPrefix = 'amc.best.';
 const String coinsKey = 'amc.coins';
+
+/// Auto select and difficulty progress (game_core `AutoProgress`): one JSON blob, this device only.
+const String autoKey = 'amc.auto';
+
+/// Days in a row with a finished round: `{"d":"YYYY-MM-DD","n":3}` (web_flow.dart writes it).
+const String streakKey = 'amc.streak';
 
 /// Coins from `amc.coins`: a plain number or `{"v":1,"balance":N}`. Anything else (or absent) is null: no chip, no 0.
 int? parseCoins(String? raw) {
@@ -42,6 +50,24 @@ int? readBest(String? Function(String key) get, String gameId) {
   return v != null && v > 0 ? v : null;
 }
 
+/// The streak in days from `amc.streak`, or 0 when absent, odd, or last played before yesterday.
+int readStreak(String? raw, DateTime now) {
+  if (raw == null || raw.isEmpty) return 0;
+  try {
+    final j = jsonDecode(raw);
+    if (j is! Map || j['d'] is! String || j['n'] is! int) return 0;
+    String day(DateTime d) =>
+        '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+    final today = DateTime(now.year, now.month, now.day);
+    final last = j['d'] as String;
+    if (last != day(today) && last != day(today.subtract(const Duration(days: 1)))) return 0;
+    final n = j['n'] as int;
+    return n > 0 ? n : 0;
+  } on Object {
+    return 0;
+  }
+}
+
 class WebProgressView {
   const WebProgressView({
     this.stars = 0,
@@ -50,7 +76,19 @@ class WebProgressView {
     this.fullTopic = false,
     this.yearDone = false,
     this.proved = false,
+    this.doneEasy = 0,
+    this.doneMedium = 0,
+    this.doneHard = 0,
+    this.streakDays = 0,
   });
+
+  /// Activities passed at each difficulty (8 of any 10 right in a row), from `amc.auto`.
+  final int doneEasy;
+  final int doneMedium;
+  final int doneHard;
+
+  /// Days in a row with a finished round (0 when none or the streak is older than yesterday).
+  final int streakDays;
 
   /// Topics marked known: one lit star each.
   final int stars;
@@ -66,7 +104,12 @@ class WebProgressView {
   factory WebProgressView.read(String? Function(String key) get, {List<String> yearTopicKeys = const []}) {
     final s = WebState.parse(get(WebState.storageKey));
     final known = {for (final e in s.topics.entries) if (e.value == TopicStatus.known) e.key};
+    final auto = AutoProgress.parse(get(autoKey)).byActivity.values;
     return WebProgressView(
+      doneEasy: auto.where((a) => a.easy.complete).length,
+      doneMedium: auto.where((a) => a.medium.complete).length,
+      doneHard: auto.where((a) => a.hard.complete).length,
+      streakDays: readStreak(get(streakKey), DateTime.now()),
       stars: known.length,
       started: s.topics.length,
       coins: parseCoins(get(coinsKey)),

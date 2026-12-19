@@ -289,7 +289,6 @@ void main() {
 
       Future<void> play(List<bool> right) async {
         await dismissRules();
-      Future<void> play(List<bool> right) async {
         for (final r in right) {
           await tester.tap(find.byKey(Key('quiz.option.${r ? 0 : 1}')));
           await tester.pump();
@@ -319,15 +318,6 @@ void main() {
 
       final state2 = WebState()..lessons['maths/3/alpha'] = LessonMark(seen: 2);
       await tester.pumpWidget(const SizedBox()); // a fresh shell
-      await _pump(tester, state2, year: 3, lessonFor: _alphaLesson);
-      await _settle(tester);
-      await play([for (var i = 0; i < total; i++) true]);
-      await tester.tap(find.byKey(const Key('quiz.next')));
-      await _settle(tester);
-      expect(find.text('Round finished'), findsOneWidget);
-      expect(find.byKey(const Key('quiz.summary')), findsOneWidget); // back on the result, nothing lost
-
-      final state2 = WebState()..lessons['maths/3/alpha'] = LessonMark(seen: 2);
       await _pump(tester, state2, year: 3, lessonFor: _alphaLesson);
       await _settle(tester);
       await play([for (var i = 0; i < total; i++) true]);

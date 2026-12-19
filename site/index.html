@@ -159,6 +159,14 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
 
   /* W7: the side panel of the list page (wide windows only): [panel 240] [games, 1000 at most] [empty right column 240] */
   .lay > aside.side { display: none; }
+  .pcard { background: linear-gradient(135deg, #16224a, #3d2272); color: #fff; border-radius: 18px; padding: 14px; margin-bottom: 12px; box-shadow: 0 4px 10px rgba(0,0,0,.2); }
+  .pbigrow { display: flex; align-items: baseline; gap: 8px; }
+  .pbig { font-size: 2.2rem; font-weight: 800; line-height: 1; }
+  .pbiglabel { font-weight: 700; opacity: .85; }
+  .pstarted { font-size: .9rem; opacity: .85; margin-top: 2px; }
+  .pstarrow { display: flex; justify-content: space-between; margin-top: 10px; font-size: 1.05rem; }
+  .pstarrow .lit { color: #ffc83d; text-shadow: 0 0 8px rgba(255,200,61,.7); }
+  .pstarrow .dim { color: rgba(255,255,255,.4); }
   .pbox { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 12px; }
   .ptitle { display: block; font-size: 1.05rem; margin: 0 0 6px; }
   .prow { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; font-size: .95rem; }
