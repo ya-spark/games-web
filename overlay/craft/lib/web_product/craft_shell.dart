@@ -10,7 +10,7 @@ import 'package:flutter/services.dart';
 
 import '../core/services.dart';
 import 'package:game_core/engine/engine.dart';
-import 'package:game_core/kit/kit.dart' show RoundFlowScope, NextUp, NextUpActivity, NextUpGame, proposeNextUp;
+import 'package:game_core/kit/kit.dart' show RoundFlowScope, NextTopicScreen;
 import 'package:game_core/kit/kit.dart' show LessonScreen, TopicLessonPage;
 import '../ui/game_registry.dart';
 import '../ui/kit/ds_art.dart';
@@ -20,7 +20,7 @@ import 'web_catalog.dart';
 import 'web_flow.dart';
 import 'web_link.dart';
 import 'web_platform.dart';
-import 'web_progress_view.dart' show provedKey, autoKey;
+import 'web_progress_view.dart' show provedKey, autoKey, difficultyKey;
 import 'web_shell_layout.dart' show kEasyColor, kMediumColor, kHardColor;
 import 'web_rules.dart';
 import 'web_shell_layout.dart' show ScoreRoundReset, reportFinalScore;
@@ -34,7 +34,8 @@ import 'web_state_model.dart';
 class WebLinkLaunch {
   const WebLinkLaunch({this.gameId, this.subject, this.year, this.topic, this.lesson = false, this.topicPage = false, this.auto = false});
 
-  /// `#/learn/auto`: Learn in Auto select mode (the game picks the next activity and difficulty).
+  /// `#/learn/auto` or `#/play/<game>/auto`: that game in Auto select mode (it picks the next activity and difficulty
+  /// from the activities it supports).
   final bool auto;
 
   /// `#/topic/<subject>/<year>/<topic>`: the topic page, with "Read the lesson" and "Start the questions".
@@ -54,6 +55,7 @@ class WebLinkLaunch {
     if (l.kind != 'learn' && l.kind != 'play' && l.kind != 'lesson' && l.kind != 'topic') return WebLinkLaunch.none;
     final o = l.kind == 'play' ? 1 : 0;
     if (l.kind == 'learn' && l.at(1) == 'auto') return const WebLinkLaunch(auto: true);
+    if (l.kind == 'play' && l.at(2) == 'auto' && l.at(1) != null) return WebLinkLaunch(auto: true, gameId: l.at(1));
     return WebLinkLaunch(
       lesson: l.kind == 'lesson',
       topicPage: l.kind == 'topic',
@@ -67,15 +69,22 @@ class WebLinkLaunch {
 
 /// One round on screen: the game, its session and the topic it plays (null topic = a mixed round of [mixed]).
 class _Round {
-  _Round(this.game, this.session, this.topic, this.mixed, this.epoch);
+  _Round(this.game, this.session, this.topic, this.mixed, this.epoch, {this.step});
   final MiniGame game;
+
+  /// The activity and difficulty this round counts for (every answer feeds the pass rule); null: nothing is counted
+  /// (a mixed round, or a game with too few questions at a difficulty).
+  final AutoStep? step;
+
+  /// Answers given in this round (the first-screen strip of a chosen topic shows until the first one).
+  int answers = 0;
   final QuizSession session;
   final TopicRef? topic;
   final String? mixed;
   final int epoch;
 }
 
-enum _Screen { playing, needYear, allDone, ended, empty, unsupported, topicPage }
+enum _Screen { playing, needYear, allDone, ended, empty, unsupported, topicPage, nextTopic }
 
 /// A topic's lesson on screen over the quiz area: [first] is the automatic first visit (Skip and finishing are
 /// remembered); otherwise it was opened with the bar's Lesson button and closing it changes nothing.
@@ -162,19 +171,24 @@ class _CraftShellState extends State<CraftShell> {
   /// The round that just ended had under 60 percent right (and the topic has a lesson): offer it again.
   bool _readAgain = false;
 
-  /// Auto select (owner, 2026-12-19; game_core `AutoSelect`): the game picks the next activity and difficulty, rounds of up to
-  /// ten questions from that activity and difficulty only, every answer feeds the pass rule (8 of any 10 right).
+  /// Auto select (owner, 2026-12-19; game_core `AutoSelect`, `planNextTopic`): the game being played picks the next
+  /// activity and difficulty from the activities IT supports, rounds of up to ten questions from that activity and
+  /// difficulty only, every answer feeds the pass rule (8 of any 10 right). Progress is by activity and difficulty,
+  /// not by game, and is fed by hand-picked topics too.
   bool _auto = false;
   AutoProgress _autoProgress = AutoProgress.parse(storageGet(autoKey));
   AutoStep? _autoStep;
 
-  /// What Auto select plays after a difficulty was just passed, and the seconds left before it starts by itself.
-  AutoStep? _nextUp;
-  AutoStep? _passedStep;
-  int _nextUpLeft = 0;
-  bool _nextUpOn = false;
-  Timer? _nextUpTimer;
-  final Map<int, List<ActivityOffer>> _offersCache = {};
+  /// The difficulty selector next to Game, Year and Activity: Auto select, or a hard-set easy, medium or hard.
+  DifficultyMode _mode = DifficultyMode.parse(storageGet(difficultyKey));
+
+  /// The ONE next-topic proposal after a passed difficulty (shared card of game_core): shown by the game's results when
+  /// it uses the shared results (`_proposalShown`), else by the shell's own next-topic screen. [_proposalStopped]:
+  /// the player pressed Stop.
+  NextTopicProposal? _proposal;
+  bool _proposalShown = false;
+  bool _proposalStopped = false;
+  final Map<String, List<ActivityOffer>> _offersCache = {};
 
   /// Set by a year button on the unsupported screen: when the saved year changes, open this game on this topic
   /// (the first one the game can play in that year) instead of the default topic.
@@ -188,7 +202,7 @@ class _CraftShellState extends State<CraftShell> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       if (l.auto) {
-        _beginAuto();
+        _beginAuto(gameId: _gameId);
         return;
       }
       final topics = widget.year == null ? const <TopicRef>[] : _topicsOf(widget.year!);
@@ -216,6 +230,10 @@ class _CraftShellState extends State<CraftShell> {
   void didUpdateWidget(CraftShell old) {
     super.didUpdateWidget(old);
     final u = _unsupported;
+    if (!identical(old.open, widget.open)) {
+      _offersCache.clear();
+      _gameTopicsCache.clear();
+    }
     if (!identical(old.open, widget.open) && old.year == widget.year && _screen == _Screen.unsupported && u != null && u.playable.isEmpty) {
       _begin(_gameId, topic: u.topic, mixed: u.mixed, lessonChecked: true); // more years were read: list the ones that play it
       return;
@@ -411,15 +429,17 @@ class _CraftShellState extends State<CraftShell> {
     }
   }
 
-  // ---- Auto select ------------------------------------------------------------------------------------------------
+  // ---- Auto select, difficulty and the next-topic proposal ----------------------------------------------------------
 
-  /// Every activity of [year] with its number of Learn questions per difficulty, in activity order (cached).
-  List<ActivityOffer> _offers(int year) => _offersCache.putIfAbsent(year, () {
-        final types = quickQuizGame.itemTypes;
+  /// Every activity of [year] with the number of questions [game] accepts per difficulty, in activity order (cached).
+  /// Learn counts by question type only (it plays what its types allow); every other game by `canPlay`. A game offers
+  /// an activity difficulty only with 20 or more questions in it (`ActivityOffer.offers`).
+  List<ActivityOffer> _offersFor(MiniGame game, int year) => _offersCache.putIfAbsent('${game.id}/$year', () {
+        final isQuiz = game.id == quickQuizGame.id;
         final counts = <String, List<int>>{};
         for (final p in widget.open) {
           if (p.year != year) continue;
-          if (!types.contains(p.item.type)) continue;
+          if (isQuiz ? !game.itemTypes.contains(p.item.type) : !game.canPlay(p)) continue;
           final d = Difficulty.fromItem(p.item.difficulty);
           if (d == null) continue;
           (counts['${p.subject}/$year/${p.topic}'] ??= [0, 0, 0])[d.index]++;
@@ -430,9 +450,30 @@ class _CraftShellState extends State<CraftShell> {
         ];
       });
 
+  GameOffers _gameOffers(MiniGame game, int year) =>
+      GameOffers(game.id, game.id == quickQuizGame.id ? 'Learn' : game.title, _offersFor(game, year));
+
+  /// The games a player can be moved to, in catalog order, Learn last (`planNextTopic` tries them in this order).
+  List<MiniGame> get _otherGames => [
+        for (final e in appGames.entries)
+          if (_webPlayable(e.game) && e.game.id != quickQuizGame.id && !e.game.standalone && e.modes?.contains(MiniGameMode.game) != false) e.game,
+        quickQuizGame,
+      ];
+
+  String _titleOfKey(int year, String key) => _topicOfKey(year, key)?.title ?? 'the next activity';
+
+  /// What comes next for [game] (and, when it has nothing left, in another game or Learn).
+  NextTopicProposal _plan(int year, MiniGame game) => planNextTopic(
+        current: _gameOffers(game, year),
+        others: _otherGames.where((g) => g.id != game.id).map((g) => _gameOffers(g, year)),
+        progress: _autoProgress,
+        mode: _mode,
+        titleOf: (k) => _titleOfKey(year, k),
+      );
+
   bool get _autoAvailable {
     final y = widget.year;
-    return y != null && !AutoSelect.nothingOffered(_offers(y));
+    return y != null && !AutoSelect.nothingOffered(_offersFor(_gameFor(_gameId), y));
   }
 
   TopicRef? _topicOfKey(int year, String key) {
@@ -442,52 +483,73 @@ class _CraftShellState extends State<CraftShell> {
     return null;
   }
 
-  /// "Place value and big numbers, easy": what Auto select plays next (null when nothing is left).
+  /// "Next: Place value and big numbers, easy": what Auto select plays next in this game (null when not available).
   String? _autoNote() {
     final y = widget.year;
     if (y == null || !_autoAvailable) return null;
-    final step = AutoSelect.next(_offers(y), _autoProgress);
-    if (step == null) return 'Everything is passed. Pick any activity to keep practising';
-    final t = _topicOfKey(y, step.activityKey);
-    return t == null ? null : 'Next: ${t.title}, ${step.difficulty.label}';
+    final plan = _plan(y, _gameFor(_gameId));
+    final step = plan.step;
+    if (step == null) return 'Everything is done. Pick any activity to keep practising';
+    return '${plan.gameDone ? 'All done in this game. ' : ''}Next: ${plan.activityTitle}, ${step.difficulty.label}${plan.sameGame ? '' : ' in ${plan.gameTitle}'}';
   }
 
-  void _cancelNextUp() {
-    _nextUpTimer?.cancel();
-    _nextUpTimer = null;
-    _nextUpOn = false;
-    _nextUp = null;
-    _passedStep = null;
+  void _clearProposal() {
+    _proposal = null;
+    _proposalShown = false;
+    _proposalStopped = false;
   }
 
-  /// Starts (or continues) Auto select: the first activity not done at easy, then on round the circle. With a lesson
-  /// the player has not read or skipped, the lesson is offered first (Skip is always there).
-  Future<void> _beginAuto({bool lessonChecked = false, int? count}) async {
+  /// Starts (or continues) Auto select in [gameId] (default: the game on screen): the first activity this game
+  /// supports that is not done at easy, then on round the circle, or only the hard-set difficulty. When this game has
+  /// nothing left, the next-topic screen says so and proposes another game or Learn.
+  Future<void> _beginAuto({String? gameId, bool lessonChecked = false, int? count}) async {
     final year = widget.year;
     if (year == null) {
       setState(() => _screen = _Screen.needYear);
       return;
     }
-    _cancelNextUp();
-    final offers = _offers(year);
-    final step = AutoSelect.next(offers, _autoProgress);
-    if (step == null) {
+    final game = _gameFor(gameId ?? _gameId);
+    _clearProposal();
+    final offers = _offersFor(game, year);
+    if (AutoSelect.nothingOffered(offers)) {
       setState(() {
         _auto = true;
         _autoStep = null;
-        _gameId = _quiz;
+        _gameId = game.id;
         _round = null;
         _lessonView = null;
         _screen = _Screen.empty;
-        _message = AutoSelect.nothingOffered(offers)
-            ? 'Auto select has no activity with enough questions for this year yet. Pick an activity instead.'
-            : 'You have passed every difficulty of every activity. Pick any activity to keep practising.';
+        _message = 'Auto select has no activity with enough questions for ${game.id == quickQuizGame.id ? 'Learn' : game.title} this year yet. Pick an activity instead.';
       });
       return;
     }
+    final step = AutoSelect.next(offers, _autoProgress, only: _mode.fixed);
+    if (step == null) {
+      // Everything this game supports is done: "you have done all the excitement in this game", and a proposal elsewhere.
+      final plan = _plan(year, game);
+      setState(() {
+        _auto = true;
+        _autoStep = null;
+        _gameId = game.id;
+        _round = null;
+        _lessonView = null;
+        _proposal = plan;
+        _screen = _Screen.nextTopic;
+      });
+      replaceHash(game.id == quickQuizGame.id ? '#/learn/auto' : '#/play/${game.id}/auto');
+      return;
+    }
+    await _startAutoStep(game, step, lessonChecked: lessonChecked, count: count);
+  }
+
+  /// One Auto select round of [game] on [step]. With a lesson the player has not read or skipped (Learn only), the
+  /// lesson is offered first (Skip is always there).
+  Future<void> _startAutoStep(MiniGame game, AutoStep step, {bool lessonChecked = false, int? count}) async {
+    final year = widget.year;
+    if (year == null) return;
     final topic = _topicOfKey(year, step.activityKey);
     if (topic == null) return;
-    if (!lessonChecked && (widget.lessonFor != null || widget.services.learning != null)) {
+    if (game.id == quickQuizGame.id && !lessonChecked && (widget.lessonFor != null || widget.services.learning != null)) {
       final lesson = await _lessonFor(topic);
       if (!mounted) return;
       final mark = widget.state.lessons[topic.key];
@@ -495,12 +557,13 @@ class _CraftShellState extends State<CraftShell> {
         setState(() {
           _auto = true;
           _autoStep = step;
+          _gameId = game.id;
         });
         _openLesson(topic, first: true);
         return;
       }
     }
-    final session = _session(quickQuizGame, topic.subject, year, topic.id, count: count ?? 10, minPool: 1, difficulty: step.difficulty);
+    final session = _session(game, topic.subject, year, topic.id, count: count ?? 10, minPool: 1, difficulty: step.difficulty);
     if (session == null) {
       setState(() {
         _auto = true;
@@ -510,131 +573,193 @@ class _CraftShellState extends State<CraftShell> {
       });
       return;
     }
-    widget.state.played(quickQuizGame.id, topic.key);
+    widget.state.played(game.id, topic.key);
     saveWebState(widget.state);
-    replaceHash('#/learn/auto');
+    replaceHash(game.id == quickQuizGame.id ? '#/learn/auto' : '#/play/${game.id}/auto');
     setState(() {
       _auto = true;
       _autoStep = step;
-      _gameId = _quiz;
+      _gameId = game.id;
       _lessonView = null;
       _screen = _Screen.playing;
-      _round = _Round(quickQuizGame, session, topic, null, ++_epoch);
+      _round = _Round(game, session, topic, null, ++_epoch, step: step);
     });
   }
 
-  /// One answer in Auto select: the pass rule moves, the save follows, and a passed difficulty starts the countdown.
-  void _autoAnswered(_Round r, bool correct) {
-    final step = _autoStep;
-    if (!_auto || step == null || _round?.epoch != r.epoch) return;
-    final was = _autoProgress.of(step.activityKey).of(step.difficulty).complete;
-    _autoProgress = _autoProgress.answer(step.activityKey, step.difficulty, correct);
-    storageSet(autoKey, _autoProgress.encode());
-    final now = _autoProgress.of(step.activityKey).of(step.difficulty).complete;
-    if (!was && now) {
-      _passedStep = step;
-      _nextUp = AutoSelect.next(_offers(r.topic?.year ?? widget.year ?? 0), _autoProgress);
-      _nextUpLeft = 5;
-      _nextUpOn = _nextUp != null;
-      _nextUpTimer?.cancel();
-      if (_nextUpOn) {
-        _nextUpTimer = Timer.periodic(const Duration(seconds: 1), (t) {
-          if (!mounted) return t.cancel();
-          if (_nextUpLeft <= 1) {
-            t.cancel();
-            _nextUpTimer = null;
-            _beginAuto();
-          } else {
-            setState(() => _nextUpLeft--);
-          }
-        });
+  /// One answer: the pass rule moves (by activity and difficulty, whichever game and mode), the save follows, and a
+  /// passed difficulty makes the one next-topic proposal.
+  void _answered(_Round r, bool correct) {
+    if (_round?.epoch != r.epoch) return;
+    r.answers++;
+    final step = r.step;
+    if (step != null) {
+      final was = _autoProgress.of(step.activityKey).of(step.difficulty).complete;
+      _autoProgress = _autoProgress.answer(step.activityKey, step.difficulty, correct);
+      storageSet(autoKey, _autoProgress.encode());
+      final now = _autoProgress.of(step.activityKey).of(step.difficulty).complete;
+      final year = r.topic?.year ?? widget.year;
+      if (!was && now && year != null) {
+        _proposal = _plan(year, r.game).withPassed(step.difficulty, r.topic?.title);
+        _proposalShown = false;
+        _proposalStopped = false;
       }
     }
     setState(() {});
   }
 
-  /// The slim bar above an Auto select round: what is being played, the window, and the "Next up" countdown.
+  /// "Go now" or the end of the countdown: the proposed topic starts, in this game or the other one.
+  void _goProposal() {
+    final p = _proposal;
+    final step = p?.step;
+    final year = widget.year;
+    if (p == null || step == null || year == null || !mounted) return;
+    final game = _gameFor(p.gameId);
+    _clearProposal();
+    if (_auto) {
+      _startAutoStep(game, step);
+    } else {
+      final t = _topicOfKey(year, step.activityKey);
+      if (t != null) _begin(game.id, topic: t, difficulty: step.difficulty);
+    }
+  }
+
+  /// "Stop": the player stays here; the card stays until they leave it.
+  void _stopProposal() => _proposalStopped = true;
+
+  /// After Stop (or when nothing is proposed): carry on with the same topic, or the default one.
+  void _stayHere() {
+    final r = _round;
+    _clearProposal();
+    if (r != null && r.topic != null) {
+      if (_auto && r.step != null) {
+        _startAutoStep(r.game, r.step!, lessonChecked: true);
+      } else {
+        _begin(r.game.id, topic: r.topic);
+      }
+    } else {
+      _begin(_gameId);
+    }
+  }
+
+  /// Sets the difficulty selector and restarts what is on screen at it.
+  void _setMode(DifficultyMode m) {
+    if (m == _mode) return;
+    _mode = m;
+    storageSet(difficultyKey, m.name);
+    final cur = _current;
+    if (_auto) {
+      _beginAuto();
+    } else if (_screen == _Screen.playing && cur != null) {
+      _begin(_gameId, topic: cur, lessonChecked: true);
+    } else {
+      setState(() {});
+    }
+  }
+
+  /// The slim bar above an Auto select round: the game's own tie, what is being played and the window.
   Widget _autoBar(_Round r) {
     final step = _autoStep;
     if (step == null) return const SizedBox.shrink();
     final theme = Theme.of(context);
     final rec = _autoProgress.of(step.activityKey).of(step.difficulty);
-    final color = switch (step.difficulty) {
-      Difficulty.easy => kEasyColor,
-      Difficulty.medium => kMediumColor,
-      Difficulty.hard => kHardColor,
-    };
-    final passed = _passedStep;
-    return Column(
-      children: [
-        Container(
-          key: const Key('web.auto.bar'),
-          height: 34,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          color: theme.colorScheme.surfaceContainerHigh,
-          child: Row(
-            children: [
-              Icon(Icons.auto_mode, size: 16, color: theme.colorScheme.primary),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text('Auto select · ${r.topic?.title ?? ''}',
-                    maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: ShapeDecoration(color: color, shape: const StadiumBorder()),
-                child: Text(step.difficulty.label, key: const Key('web.auto.difficulty'), style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
-              ),
-              const SizedBox(width: 8),
-              Text(rec.complete ? 'Passed' : '${rec.rightInWindow} of ${rec.recent.length} right',
-                  key: const Key('web.auto.window'), style: const TextStyle(fontSize: 12.5)),
-            ],
+    final color = _difficultyColor(step.difficulty);
+    return Container(
+      key: const Key('web.auto.bar'),
+      height: 34,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      color: theme.colorScheme.surfaceContainerHigh,
+      child: Row(
+        children: [
+          Icon(Icons.auto_mode, size: 16, color: theme.colorScheme.primary),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text('Auto select · ${r.topic?.title ?? ''}',
+                maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
           ),
-        ),
-        if (passed != null)
           Container(
-            key: const Key('web.auto.nextUp'),
-            color: theme.colorScheme.secondaryContainer,
-            padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    _nextUpOn && _nextUp != null
-                        ? '${_cap(passed.difficulty.label)} passed! Next up: ${_nextUpName(_nextUp!)} in $_nextUpLeft'
-                        : '${_cap(passed.difficulty.label)} passed! Nothing else is left in Auto select.',
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: theme.colorScheme.onSecondaryContainer),
-                  ),
-                ),
-                if (_nextUp != null)
-                  TextButton(
-                      key: const Key('web.auto.go'),
-                      style: TextButton.styleFrom(foregroundColor: theme.colorScheme.onSecondaryContainer),
-                      onPressed: () => _beginAuto(),
-                      child: const Text('Go now')),
-                if (_nextUpOn)
-                  TextButton(
-                      key: const Key('web.auto.stop'),
-                      style: TextButton.styleFrom(foregroundColor: theme.colorScheme.onSecondaryContainer),
-                      onPressed: () => setState(() {
-                            _nextUpTimer?.cancel();
-                            _nextUpTimer = null;
-                            _nextUpOn = false;
-                          }),
-                      child: const Text('Stop')),
-              ],
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+            decoration: ShapeDecoration(color: color, shape: const StadiumBorder()),
+            child: Text(step.difficulty.label, key: const Key('web.auto.difficulty'), style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
           ),
-      ],
+          const SizedBox(width: 8),
+          Text(rec.complete ? 'Passed' : '${rec.rightInWindow} of ${rec.recent.length} right',
+              key: const Key('web.auto.window'), style: const TextStyle(fontSize: 12.5)),
+        ],
+      ),
     );
   }
 
-  String _cap(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
+  Color _difficultyColor(Difficulty d) => switch (d) {
+        Difficulty.easy => kEasyColor,
+        Difficulty.medium => kMediumColor,
+        Difficulty.hard => kHardColor,
+      };
 
-  String _nextUpName(AutoStep s) {
-    final y = widget.year;
-    final t = y == null ? null : _topicOfKey(y, s.activityKey);
-    return '${t?.title ?? 'the next activity'}, ${s.difficulty.label}';
+  /// The marks of a topic: one per difficulty, green when that difficulty is complete (progress is by activity and
+  /// difficulty, the same in every game).
+  List<bool> _marksOf(String key) => [for (final d in Difficulty.values) _autoProgress.of(key).of(d).complete];
+
+  /// The games (Learn first, then the catalog order) that can run [t] at the difficulty in force, other than [game].
+  List<MiniGame> _alsoPlays(TopicRef t, MiniGame game) {
+    final year = t.year;
+    final fixed = _mode.fixed;
+    final supports = <String, Set<String>>{};
+    final all = [quickQuizGame, ..._otherGames.where((g) => g.id != quickQuizGame.id)];
+    for (final g in all) {
+      var keys = {for (final x in _gameTopics(g.id, year)) x.key};
+      if (fixed != null && keys.contains(t.key)) {
+        final offer = _offersFor(g, year).where((o) => o.key == t.key).firstOrNull;
+        if (offer == null || !offer.offers(fixed)) keys = {...keys}..remove(t.key);
+      }
+      supports[g.id] = keys;
+    }
+    final ids = gamesSupporting(t.key, supports, order: [for (final g in all) g.id], except: game.id);
+    return [for (final id in ids) all.firstWhere((g) => g.id == id)];
+  }
+
+  /// The strip above a freshly picked topic, until its first answer: the three difficulty marks (green when done)
+  /// and the other games that also play this topic (a tap switches game on the same topic).
+  Widget _topicStrip(_Round r) {
+    final t = r.topic!;
+    final theme = Theme.of(context);
+    final marks = _marksOf(t.key);
+    final others = _alsoPlays(t, r.game);
+    return Container(
+      key: const Key('web.topicStrip'),
+      height: 42,
+      color: theme.colorScheme.surfaceContainerHigh,
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      child: Row(
+        children: [
+          DifficultyMarks(key: const Key('web.topicStrip.marks'), marks: marks, active: r.step?.difficulty),
+          if (others.isNotEmpty) ...[
+            const SizedBox(width: 10),
+            Expanded(
+              child: ListView(
+                key: const Key('web.alsoPlays'),
+                scrollDirection: Axis.horizontal,
+                children: [
+                  Center(child: Padding(padding: const EdgeInsets.only(right: 6), child: Text('Also plays this topic', style: theme.textTheme.labelMedium))),
+                  for (final g in others)
+                    Center(
+                      child: Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: ActionChip(
+                          key: Key('web.alsoPlays.${g.id}'),
+                          visualDensity: VisualDensity.compact,
+                          label: Text(g.id == quickQuizGame.id ? 'Learn' : g.title),
+                          onPressed: () => _begin(g.id, topic: t),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ] else
+            const Spacer(),
+        ],
+      ),
+    );
   }
 
   /// Reads the lesson of every topic of the year (a few small files) so the topic list can mark the ones that have a
@@ -678,11 +803,11 @@ class _CraftShellState extends State<CraftShell> {
 
   /// Starts a round of [gameId]. With no [topic] the default is used (the last topic of this game, else the first
   /// topic of the year that is not known).
-  void _begin(String gameId, {TopicRef? topic, String? mixed, bool lessonChecked = false, int? count}) {
+  void _begin(String gameId, {TopicRef? topic, String? mixed, bool lessonChecked = false, int? count, Difficulty? difficulty}) {
     // Choosing anything by hand leaves Auto select (the player can come back to it from the activity list at any time).
     _auto = false;
     _autoStep = null;
-    _cancelNextUp();
+    _clearProposal();
     final year = widget.year;
     if (year == null) {
       setState(() => _screen = _Screen.needYear);
@@ -698,7 +823,7 @@ class _CraftShellState extends State<CraftShell> {
           if (lesson != null && (mark == null || mark.opensFirst)) {
             _openLesson(first, first: true);
           } else {
-            _begin(gameId, topic: topic, mixed: mixed, lessonChecked: true);
+            _begin(gameId, topic: topic, mixed: mixed, lessonChecked: true, difficulty: difficulty);
           }
         }
 
@@ -735,7 +860,21 @@ class _CraftShellState extends State<CraftShell> {
     }
     var game = _gameFor(gameId);
     final subject = t?.subject ?? mixed!;
-    var session = _session(game, subject, year, t?.id, count: count);
+    // The difficulty this game plays on a chosen topic: the hard-set one, else the lowest not yet passed. Every answer
+    // then counts for that activity and difficulty (progress is the same in every game). No offer (fewer than 20
+    // questions): the round is not counted.
+    AutoStep? step;
+    final tKey = t?.key;
+    if (tKey != null) {
+      final offer = _offersFor(game, year).where((o) => o.key == tKey).firstOrNull;
+      final d = offer == null ? null : (difficulty ?? AutoSelect.currentDifficulty(offer, _autoProgress.of(tKey), fixed: _mode.fixed));
+      if (d != null) step = AutoStep(tKey, d);
+    }
+    var session = _session(game, subject, year, t?.id, count: count, difficulty: step?.difficulty);
+    if (session == null && step != null) {
+      step = null;
+      session = _session(game, subject, year, t?.id, count: count);
+    }
     if (session == null && game.id != quickQuizGame.id) {
       // No Quick quiz here: propose the games that can run this topic instead.
       final alts = <MiniGame>[
@@ -781,6 +920,7 @@ class _CraftShellState extends State<CraftShell> {
       });
       return;
     }
+    final round = session;
     if (t != null) {
       widget.state.played(game.id, t.key);
       saveWebState(widget.state);
@@ -790,7 +930,7 @@ class _CraftShellState extends State<CraftShell> {
     setState(() {
       _gameId = game.id;
       _screen = _Screen.playing;
-      _round = _Round(game, session, t, mixed, ++_epoch);
+      _round = _Round(game, round, t, mixed, ++_epoch, step: step);
     });
   }
 
@@ -939,7 +1079,9 @@ class _CraftShellState extends State<CraftShell> {
           onAuto: _autoAvailable ? () => _beginAuto() : null,
           autoActive: _auto,
           autoNote: _autoNote(),
+          marks: {for (final t in topics) t.key: _marksOf(t.key)},
         ),
+      DifficultyButton(mode: _mode, onPick: _setMode),
       if (cur != null && _gameId == _quiz && _lessons[cur.key] != null)
         BarButton(
           key: const Key('web.bar.lesson'),
@@ -1031,6 +1173,17 @@ class _CraftShellState extends State<CraftShell> {
         );
       case _Screen.unsupported:
         return _unsupportedBody(_unsupported!, year);
+      case _Screen.nextTopic:
+        final p = _proposal;
+        if (p == null) return const SizedBox.shrink();
+        return NextTopicScreen(
+          key: ValueKey('nextTopic.${p.step}.${p.gameId}'),
+          proposal: p,
+          onGo: _goProposal,
+          onStop: _stopProposal,
+          onClose: _stayHere,
+          closeLabel: p.step == null ? 'Pick a topic' : 'Stay here',
+        );
       case _Screen.empty:
         return _Centered(title: 'Nothing to play here yet', text: _message);
       case _Screen.ended:
@@ -1076,7 +1229,7 @@ class _CraftShellState extends State<CraftShell> {
         final isQuiz = r.game.id == quickQuizGame.id;
         return Column(
           children: [
-            if (_auto) _autoBar(r),
+            if (_auto) _autoBar(r) else if (r.topic != null && r.answers == 0) _topicStrip(r),
             Expanded(
               child: KeyedSubtree(
                 key: ValueKey('round.${r.epoch}'),
@@ -1089,7 +1242,7 @@ class _CraftShellState extends State<CraftShell> {
                       MiniGameContext(
                         session: r.session,
                         mode: isQuiz ? MiniGameMode.study : MiniGameMode.game,
-                        onAnswered: (res, sess) => _autoAnswered(r, res.correct),
+                        onAnswered: (res, sess) => _answered(r, res.correct),
                         // After a round with under 60 percent right the quiz summary offers the lesson again.
                         onOpenLesson: (isQuiz && r.topic != null && _lessons[r.topic!.key] != null)
                             ? () => _openLesson(r.topic!, first: false)
@@ -1098,26 +1251,35 @@ class _CraftShellState extends State<CraftShell> {
                           if (scoreCtx.mounted) reportFinalScore(scoreCtx, score);
                         },
                         onExit: () {
+                          if (!mounted || _round?.epoch != r.epoch) return;
+                          if (_proposal != null) {
+                            // A difficulty was passed. The shared results already showed the proposal: leaving it ends
+                            // here. A game with its own summary (Learn): the shell's next-topic screen takes over.
+                            if (_proposalShown || _proposalStopped) {
+                              _clearProposal();
+                              setState(() => _screen = _Screen.ended);
+                            } else {
+                              setState(() => _screen = _Screen.nextTopic);
+                            }
+                            return;
+                          }
                           // Auto select: the summary's Done carries on with the next round; leaving early (the X) leaves Auto.
-                          if (mounted && _auto && _round?.epoch == r.epoch && r.session.finished) {
+                          if (_auto && r.session.finished) {
                             _beginAuto();
                             return;
                           }
-                          if (mounted && _round?.epoch == r.epoch) {
-                            if (_auto) {
-                              _auto = false;
-                              _autoStep = null;
-                              _cancelNextUp();
-                            }
-                            final rep = r.session.report;
-                            // Under 60 percent right on a topic with a lesson: the round-finished page offers it again.
-                            _readAgain = isQuiz &&
-                                r.topic != null &&
-                                _lessons[r.topic!.key] != null &&
-                                rep.answered > 0 &&
-                                rep.correct / rep.answered < 0.6;
-                            setState(() => _screen = _Screen.ended);
+                          if (_auto) {
+                            _auto = false;
+                            _autoStep = null;
                           }
+                          final rep = r.session.report;
+                          // Under 60 percent right on a topic with a lesson: the round-finished page offers it again.
+                          _readAgain = isQuiz &&
+                              r.topic != null &&
+                              _lessons[r.topic!.key] != null &&
+                              rep.answered > 0 &&
+                              rep.correct / rep.answered < 0.6;
+                          setState(() => _screen = _Screen.ended);
                         },
                       ),
                     ) as Widget,
@@ -1145,13 +1307,12 @@ class _CraftShellState extends State<CraftShell> {
       onAgain: () {
         if (mounted && _round?.epoch == r.epoch) _begin(r.game.id, topic: r.topic, mixed: r.mixed);
       },
-      nextUpOf: () => _nextUpAfter(r),
-      onOpenNextUp: (u) {
-        if (!mounted) return;
-        final y = r.topic?.year;
-        final t = y == null ? null : _topicsOf(y).where((o) => o.key == u.activity.key).firstOrNull;
-        if (t != null) _begin(u.game.id, topic: t);
+      proposalOf: () => _round?.epoch == r.epoch ? _proposal : null,
+      onProposalGo: () {
+        if (mounted && _round?.epoch == r.epoch) _goProposal();
       },
+      onProposalStop: _stopProposal,
+      onProposalShown: () => _proposalShown = true,
       onOpen: (g) {
         if (g.isCraft && _gameFor(g.gameId).id == g.gameId && g.gameId != _quiz) {
           _begin(g.gameId, topic: r.topic, mixed: r.mixed);
@@ -1159,34 +1320,6 @@ class _CraftShellState extends State<CraftShell> {
           navigateTo(webGameUrl(g, subject: g.isCraft ? r.topic?.subject : null, year: r.topic?.year, topic: r.topic?.id));
         }
       },
-    );
-  }
-
-  /// After a passed round: the next topic this game can run, else a topic in another game (the one shared rule,
-  /// `proposeNextUp` in game_core). Topics already known are skipped. Null for a mixed round (no topic).
-  NextUp? _nextUpAfter(_Round r) {
-    final cur = r.topic;
-    if (cur == null) return null;
-    final year = cur.year;
-    NextUpActivity act(TopicRef t) => NextUpActivity(t.key, t.title);
-    NextUpGame gm(MiniGame g) => NextUpGame(g.id, g.title);
-    final keysOf = <String, Set<String>>{};
-    Set<String> keys(String gameId) =>
-        keysOf.putIfAbsent(gameId, () => {for (final t in _gameTopics(gameId, year)) t.key});
-    return proposeNextUp(
-      game: gm(r.game),
-      current: act(cur),
-      order: [for (final t in _topicsOf(year)) act(t)],
-      done: (k) => widget.state.statusOf(k) == TopicStatus.known,
-      canRun: (g, k) => keys(g).contains(k),
-      others: [
-        for (final e in appGames.entries)
-          if (_webPlayable(e.game) &&
-              e.game.id != quickQuizGame.id &&
-              e.game.id != r.game.id &&
-              e.modes?.contains(MiniGameMode.game) != false)
-            gm(e.game),
-      ],
     );
   }
 
@@ -1372,7 +1505,6 @@ class _CraftShellState extends State<CraftShell> {
 
   @override
   void dispose() {
-    _nextUpTimer?.cancel();
     _flow?.dispose();
     super.dispose();
   }

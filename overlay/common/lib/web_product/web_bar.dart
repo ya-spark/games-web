@@ -2,8 +2,10 @@
 // the Craft and Mind shells can both use them (the Mind shell shows only the Game menu). All state is passed in; the
 // shells decide what a choice does.
 import 'package:flutter/material.dart';
+import 'package:game_core/engine/engine.dart' show Difficulty, DifficultyMode;
 
 import 'web_catalog.dart';
+import 'web_shell_layout.dart' show webCompact;
 import 'web_platform.dart';
 import 'topic_art.dart';
 import 'web_state_model.dart';
@@ -14,6 +16,7 @@ class BarColors {
   static const game = Color(0xFF7B1FA2);
   static const year = Color(0xFF1565C0);
   static const topic = Color(0xFF00897B);
+  static const difficulty = Color(0xFF3949AB);
   static const known = Color(0xFF2E7D32);
   static const learn = Color(0xFFEF6C00);
   static const rules = Color(0xFFC2185B);
@@ -229,9 +232,13 @@ class TopicButton extends StatelessWidget {
     this.onAuto,
     this.autoActive = false,
     this.autoNote,
+    this.marks = const {},
     this.iconOnly = false,
   });
   final List<TopicRef> topics;
+
+  /// Per topic key: easy, medium, hard completed (a completed difficulty shows green).
+  final Map<String, List<bool>> marks;
   final WebState state;
   final TopicRef? current;
   final ValueChanged<TopicRef> onOpen;
@@ -289,6 +296,7 @@ class TopicButton extends StatelessWidget {
                           },
                     autoActive: autoActive,
                     autoNote: autoNote,
+                    marks: marks,
                     onClose: () => Navigator.of(ctx).pop(),
                   ),
                 ),
@@ -323,8 +331,10 @@ class TopicSheet extends StatelessWidget {
     this.onAuto,
     this.autoActive = false,
     this.autoNote,
+    this.marks = const {},
     this.onClose,
   });
+  final Map<String, List<bool>> marks;
   final List<TopicRef> topics;
   final WebState state;
   final TopicRef? current;
@@ -362,20 +372,76 @@ class TopicSheet extends StatelessWidget {
             shrinkWrap: true,
             padding: const EdgeInsets.only(bottom: 12),
             children: [
-              // Auto select is the first entry: the game picks the next activity and difficulty.
-              ListTile(
-                key: const Key('web.topic.auto'),
-                enabled: onAuto != null,
-                selected: autoActive,
-                selectedTileColor: scheme.primaryContainer.withValues(alpha: 0.45),
-                leading: Icon(Icons.auto_mode, color: onAuto == null ? null : scheme.primary),
-                title: const Text('Auto select'),
-                subtitle: Text(onAuto == null
-                    ? 'Not available for this year yet'
-                    : (autoNote ?? 'The game picks the next activity for you, easy first')),
-                onTap: onAuto,
+              // Auto select is the first entry and is a MODE, not a topic: its own accent card (filled, with a badge), so the
+              // student can tell it from the ordinary topics below it.
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
+                child: Material(
+                  key: const Key('web.topic.auto'),
+                  color: onAuto == null ? scheme.surfaceContainerHighest : scheme.primary,
+                  borderRadius: BorderRadius.circular(16),
+                  elevation: onAuto == null ? 0 : 3,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: onAuto,
+                    child: Container(
+                      padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+                      decoration: autoActive
+                          ? BoxDecoration(
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(color: scheme.tertiary, width: 3),
+                            )
+                          : null,
+                      child: Row(
+                        children: [
+                          CircleAvatar(
+                            backgroundColor: onAuto == null ? scheme.surface : scheme.onPrimary.withValues(alpha: 0.2),
+                            child: Icon(Icons.auto_mode, color: onAuto == null ? scheme.outline : scheme.onPrimary),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(children: [
+                                  Flexible(
+                                    child: Text('Auto select',
+                                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                                            fontWeight: FontWeight.w800, color: onAuto == null ? null : scheme.onPrimary)),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+                                    decoration: ShapeDecoration(
+                                        color: onAuto == null ? scheme.outlineVariant : scheme.onPrimary, shape: const StadiumBorder()),
+                                    child: Text(autoActive ? 'ON' : 'MODE',
+                                        key: const Key('web.topic.auto.badge'),
+                                        style: TextStyle(
+                                            fontSize: 10.5,
+                                            fontWeight: FontWeight.w800,
+                                            color: onAuto == null ? scheme.onSurface : scheme.primary)),
+                                  ),
+                                ]),
+                                const SizedBox(height: 2),
+                                Text(
+                                    onAuto == null
+                                        ? 'Not available for this year yet'
+                                        : (autoNote ?? 'The game picks the next activity for you, easy first'),
+                                    style: TextStyle(fontSize: 13, color: onAuto == null ? null : scheme.onPrimary.withValues(alpha: 0.92))),
+                              ],
+                            ),
+                          ),
+                          if (onAuto != null) Icon(autoActive ? Icons.check_circle : Icons.chevron_right, color: scheme.onPrimary),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
               ),
-              const Divider(height: 1),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 2, 16, 0),
+                child: Text('Or pick one activity', style: Theme.of(context).textTheme.labelMedium),
+              ),
               for (var i = 0; i < topics.length; i++) ...[
                 if (topics[i].subject != subject)
                   Padding(
@@ -408,11 +474,19 @@ class TopicSheet extends StatelessWidget {
                   ? Icons.timelapse
                   : Icons.radio_button_unchecked),
       title: Text(t.title),
-      subtitle: Text(known
-          ? 'You know this'
-          : status == TopicStatus.practising
-              ? 'Practising'
-              : 'New'),
+      subtitle: Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 10,
+        runSpacing: 2,
+        children: [
+          Text(known
+              ? 'You know this'
+              : status == TopicStatus.practising
+                  ? 'Practising'
+                  : 'New'),
+          DifficultyMarks(key: Key('web.marks.${t.id}'), compact: true, marks: marks[t.key] ?? const [false, false, false]),
+        ],
+      ),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -513,4 +587,138 @@ class _CatalogGameMenuState extends State<CatalogGameMenu> {
 String currentWebSlug() {
   final segs = [for (final s in Uri.base.pathSegments) if (s.isNotEmpty && !s.contains('.')) s];
   return segs.isEmpty ? '' : segs.last;
+}
+
+/// The three marks of an activity: easy, medium, hard. A difficulty that is completed turns GREEN (with a tick, so colour is
+/// never the only cue); the others are outlined. [active] outlines the one being played.
+class DifficultyMarks extends StatelessWidget {
+  const DifficultyMarks({super.key, required this.marks, this.active, this.compact = false});
+  final List<bool> marks;
+
+  /// Three small circles (E, M, H; a tick when done) for a crowded row such as a list entry.
+  final bool compact;
+  final Difficulty? active;
+
+  static const Color done = Color(0xFF2E7D32);
+  static const _names = ['Easy', 'Medium', 'Hard'];
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final done = [for (var i = 0; i < 3; i++) i < marks.length && marks[i]];
+    return Semantics(
+      label: 'Difficulties: ${[for (var i = 0; i < 3; i++) '${_names[i]} ${done[i] ? 'done' : 'not done'}'].join(', ')}',
+      excludeSemantics: true,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var i = 0; i < 3; i++)
+            if (compact)
+              Container(
+                key: Key('web.mark.${_names[i].toLowerCase()}.${done[i] ? 'done' : 'open'}'),
+                width: 20,
+                height: 20,
+                margin: const EdgeInsets.only(right: 3),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: done[i] ? DifficultyMarks.done : Colors.transparent,
+                  border: Border.all(color: done[i] ? DifficultyMarks.done : scheme.outline),
+                ),
+                child: done[i]
+                    ? const Icon(Icons.check, size: 13, color: Colors.white)
+                    : Text(_names[i][0], style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: scheme.onSurfaceVariant)),
+              )
+            else
+            Container(
+              key: Key('web.mark.${_names[i].toLowerCase()}.${done[i] ? 'done' : 'open'}'),
+              margin: const EdgeInsets.only(right: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+              decoration: ShapeDecoration(
+                color: done[i] ? DifficultyMarks.done : Colors.transparent,
+                shape: StadiumBorder(
+                  side: BorderSide(
+                    color: done[i] ? DifficultyMarks.done : scheme.outline,
+                    width: active != null && active!.index == i ? 2.2 : 1,
+                  ),
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (done[i]) const Icon(Icons.check, size: 12, color: Colors.white),
+                  Text(
+                    _names[i],
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: done[i] ? Colors.white : scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The difficulty selector, next to Game, Year and Activity (bar, and the phone menu drawer): Auto select lets the game
+/// pick the difficulty; Easy, Medium or Hard fixes it.
+class DifficultyButton extends StatelessWidget {
+  const DifficultyButton({super.key, required this.mode, required this.onPick, this.iconOnly = false});
+  final DifficultyMode mode;
+  final ValueChanged<DifficultyMode> onPick;
+  final bool iconOnly;
+
+  static String modeLabel(DifficultyMode m) => switch (m) {
+        DifficultyMode.auto => 'Auto',
+        DifficultyMode.easy => 'Easy',
+        DifficultyMode.medium => 'Medium',
+        DifficultyMode.hard => 'Hard',
+      };
+
+  @override
+  Widget build(BuildContext context) => BarButton(
+        key: const Key('web.bar.difficulty'),
+        color: BarColors.difficulty,
+        iconOnly: iconOnly,
+        icon: Icons.signal_cellular_alt,
+        // A wide window and the phone menu say "Difficulty: Auto"; the middle widths keep room for the other buttons with the word alone.
+        label: (MediaQuery.sizeOf(context).width >= 1100 || webCompact(MediaQuery.sizeOf(context))) ? 'Difficulty: ${modeLabel(mode)}' : modeLabel(mode),
+        onPressed: () async {
+          final m = await showDialog<DifficultyMode>(
+            context: context,
+            builder: (ctx) => SimpleDialog(
+              key: const Key('web.difficultyDialog'),
+              title: const Text('Difficulty'),
+              children: [
+                RadioGroup<DifficultyMode>(
+                  groupValue: mode,
+                  onChanged: (v) => Navigator.of(ctx).pop(v),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (final d in DifficultyMode.values)
+                        RadioListTile<DifficultyMode>(
+                          key: Key('web.difficulty.${d.name}'),
+                          value: d,
+                          title: Text(d == DifficultyMode.auto ? 'Auto select' : modeLabel(d)),
+                          subtitle: Text(switch (d) {
+                            DifficultyMode.auto => 'The game moves you up: easy first, then medium, then hard',
+                            DifficultyMode.easy => 'Always easy questions',
+                            DifficultyMode.medium => 'Always medium questions',
+                            DifficultyMode.hard => 'Always hard questions',
+                          }),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          );
+          if (m != null) onPick(m);
+        },
+      );
 }

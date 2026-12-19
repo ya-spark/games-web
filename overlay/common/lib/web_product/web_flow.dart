@@ -9,7 +9,8 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
-import 'package:game_core/kit/kit.dart' show NextUp, RoundFlow;
+import 'package:game_core/engine/engine.dart' show NextTopicProposal;
+import 'package:game_core/kit/kit.dart' show RoundFlow;
 
 import 'web_catalog.dart';
 import 'web_platform.dart';
@@ -76,8 +77,10 @@ class WebRoundFlow extends RoundFlow {
     required this.year,
     required this.onOpen,
     this.onAgain,
-    this.nextUpOf,
-    this.onOpenNextUp,
+    this.proposalOf,
+    this.onProposalGo,
+    this.onProposalStop,
+    this.onProposalShown,
     this.fallback = const [],
   }) {
     loadWebCatalog().then((c) {
@@ -97,12 +100,12 @@ class WebRoundFlow extends RoundFlow {
   final VoidCallback? onAgain;
   final List<CatalogGame> fallback;
 
-  /// What to propose after a passed round: the next topic in this game, or only when it has none, a topic in another
-  /// game (`proposeNextUp` in game_core, the one rule for every game). Null: the shell has no topics (the puzzle games).
-  final NextUp? Function()? nextUpOf;
-
-  /// Starts the proposed topic (in this game or the other one).
-  final void Function(NextUp up)? onOpenNextUp;
+  /// The one next-topic proposal of the round on screen (game_core `planNextTopic`), or null while no difficulty was
+  /// passed. Null callbacks: the shell has no topics (the puzzle games).
+  final NextTopicProposal? Function()? proposalOf;
+  final VoidCallback? onProposalGo;
+  final VoidCallback? onProposalStop;
+  final VoidCallback? onProposalShown;
 
   WebCatalog? _catalog;
   CatalogGame? _next;
@@ -111,13 +114,16 @@ class WebRoundFlow extends RoundFlow {
   String? get nextGameTitle => _next?.title;
 
   @override
-  NextUp? get nextUp => nextUpOf?.call();
+  NextTopicProposal? get proposal => proposalOf?.call();
 
   @override
-  void playNextUp() {
-    final u = nextUp;
-    if (u != null) onOpenNextUp?.call(u);
-  }
+  void proposalGo() => onProposalGo?.call();
+
+  @override
+  void proposalStop() => onProposalStop?.call();
+
+  @override
+  void proposalShown() => onProposalShown?.call();
 
   @override
   bool get canPlayAgain => onAgain != null;

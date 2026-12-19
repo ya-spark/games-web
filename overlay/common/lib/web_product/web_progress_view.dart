@@ -24,6 +24,9 @@ const String coinsKey = 'amc.coins';
 /// Auto select and difficulty progress (game_core `AutoProgress`): one JSON blob, this device only.
 const String autoKey = 'amc.auto';
 
+/// The difficulty selector (Auto select, easy, medium, hard), saved in this browser.
+const String difficultyKey = 'amc.difficulty';
+
 /// Days in a row with a finished round: `{"d":"YYYY-MM-DD","n":3}` (web_flow.dart writes it).
 const String streakKey = 'amc.streak';
 
