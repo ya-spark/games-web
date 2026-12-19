@@ -343,10 +343,30 @@ class _CraftShellState extends State<CraftShell> {
     return quickQuizGame;
   }
 
-  QuizSession? _session(MiniGame game, String subject, int year, String? topic, {int? count, int? minPool, Difficulty? difficulty}) =>
+  /// The questions the student has met this visit, oldest first (every game). A new round or top-up takes unseen
+  /// questions first and then the longest unseen, so the whole pool is used before anything is shown again (owner,
+  /// 19 Dec 2026: the same few questions came round after round).
+  final AskedOrder _asked = AskedOrder();
+
+  /// Records the question the game just answered (the session has already moved on to the next one).
+  void _noteAsked(QuizSession s) {
+    final i = s.index - 1;
+    if (i >= 0 && i < s.items.length) _asked.note(s.items[i].id);
+  }
+
+  QuizSession? _session(MiniGame game, String subject, int year, String? topic, {int? count, int? minPool, Difficulty? difficulty}) {
+    final s = _startSession(game, subject, year, topic, count: count, minPool: minPool, difficulty: difficulty);
+    if (s == null) return null;
+    // The round's questions in a random order that keeps repeats apart (a small pool is not served in one fixed cycle).
+    final ordered = spaceOut(s.items, before: _asked.order, window: min(10, s.items.length ~/ 2), random: Random());
+    s.items..clear()..addAll(ordered);
+    return s;
+  }
+
+  QuizSession? _startSession(MiniGame game, String subject, int year, String? topic, {int? count, int? minPool, Difficulty? difficulty}) =>
       QuizSession.start(
         open: widget.open,
-        progress: const ChildProgress(),
+        progress: ChildProgress(recent: _asked.order),
         packs: widget.packs,
         rewardsConfig: const RewardsConfig(weeklyCapPerChild: 0),
         subject: subject,
@@ -651,6 +671,8 @@ class _CraftShellState extends State<CraftShell> {
   List<PoolItem> _moreQuestions(_Round r, int count, Set<String> avoid) {
     final t = r.topic, step = r.step;
     if (t == null || step == null) return const [];
+    // The WHOLE playable pool of this activity and difficulty, drawn fairly: unseen first, then the longest unseen;
+    // nothing from the last 10 while the pool is big enough (game_core `drawRotating`).
     final pool = [
       for (final p in widget.open)
         if (p.subject == t.subject &&
@@ -658,11 +680,10 @@ class _CraftShellState extends State<CraftShell> {
             p.topic == t.id &&
             p.item.difficulty == step.difficulty.itemValue &&
             r.game.itemTypes.contains(p.item.type) &&
-            r.game.canPlay(p) &&
-            !avoid.contains(p.id))
+            r.game.canPlay(p))
           p,
-    ]..shuffle(Random());
-    return pool.take(count).toList();
+    ];
+    return drawRotating(pool: pool, count: count, random: Random(), avoid: avoid, asked: _asked.order);
   }
 
   /// A toast over the game (struggle ladder). [onAction] gives it a button; it hides by itself either way.
@@ -1408,7 +1429,10 @@ class _CraftShellState extends State<CraftShell> {
                       MiniGameContext(
                         session: r.session,
                         mode: isQuiz ? MiniGameMode.study : MiniGameMode.game,
-                        onAnswered: (res, sess) => _answered(r, res.correct),
+                        onAnswered: (res, sess) {
+                          _noteAsked(sess);
+                          _answered(r, res.correct);
+                        },
                         // After a round with under 60 percent right the quiz summary offers the lesson again.
                         onOpenLesson: (isQuiz && r.topic != null && _lessons[r.topic!.key] != null)
                             ? () => _openLesson(r.topic!, first: false)
