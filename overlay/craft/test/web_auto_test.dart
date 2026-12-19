@@ -37,7 +37,8 @@ maths:
 ''';
 
 class _Harness extends StatelessWidget {
-  const _Harness({required this.services, required this.state, required this.open, this.launch = WebLinkLaunch.none});
+  const _Harness({required this.services, required this.state, required this.open, this.launch = WebLinkLaunch.none, this.lessonFor});
+  final Future<Lesson?> Function(TopicRef)? lessonFor;
   final Services services;
   final WebState state;
   final List<PoolItem> open;
@@ -57,6 +58,7 @@ class _Harness extends StatelessWidget {
             onYear: (_) {},
             launch: launch,
             state: state,
+            lessonFor: lessonFor,
           ),
         ),
       );
@@ -70,14 +72,14 @@ List<PoolItem> _pool({int easy = 25}) => [
     ];
 
 Future<void> _pump(WidgetTester tester, List<PoolItem> open, WebState state,
-    {Size size = const Size(900, 1000), WebLinkLaunch launch = WebLinkLaunch.none, Map<String, String> seed = const {}}) async {
+    {Size size = const Size(900, 1000), WebLinkLaunch launch = WebLinkLaunch.none, Map<String, String> seed = const {}, Future<Lesson?> Function(TopicRef)? lessonFor}) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   memoryStorage.clear();
   memoryStorage.addAll(seed);
   final s = await buildFakeServices(contentEnabled: true);
-  await tester.pumpWidget(_Harness(services: s, state: state, open: open, launch: launch));
+  await tester.pumpWidget(_Harness(services: s, state: state, open: open, launch: launch, lessonFor: lessonFor));
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 150));
 }
@@ -87,6 +89,30 @@ Future<void> _answer(WidgetTester tester, int n) async {
     await tester.tap(find.byKey(const Key('quiz.option.0')));
     await tester.pump();
     await tester.tap(find.byKey(const Key('quiz.next')));
+    await tester.pump();
+  }
+}
+
+Lesson _betaLesson() => Lesson.fromJson({
+      'id': 'p.lesson',
+      'pack': 'p',
+      'version': 2,
+      'title': 'Beta lesson',
+      'summary': 'A short lesson for the test.',
+      'readMinutes': 2,
+      'sections': [
+        {'type': 'explain', 'heading': 'Explain it', 'text': ['This is the explanation of the beta topic.']},
+        {'type': 'try', 'text': 'Ready to try it?', 'count': 4},
+      ],
+    });
+
+Future<Lesson?> _lessonOfBeta(TopicRef t) async => t.id == 'beta' ? _betaLesson() : null;
+
+Future<void> _flash(WidgetTester tester, int n) async {
+  for (var i = 0; i < n; i++) {
+    await tester.tap(find.byKey(const Key('flash_review.flip')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('flash_review.knew')));
     await tester.pump();
   }
 }
@@ -346,5 +372,222 @@ void main() {
     expect(find.byKey(const Key('web.menu.button')), findsNothing);
     expect(find.byKey(const Key('web.allGames')), findsOneWidget);
     expect(find.byKey(const Key('web.panel.all')), findsOneWidget);
+  });
+
+  // ---- "no action always leads to the next round" (owner, 19 Dec 2026) ----------------------------------------------
+  // After a pass the countdown (5 seconds) must start the next round by itself, whatever game, wherever the pass was
+  // made; Stop is the only thing that cancels it.
+
+  AutoProgress about(String key, Difficulty d, {int right = 9}) {
+    var p = const AutoProgress();
+    for (var i = 0; i < right; i++) {
+      p = p.answer(key, d, true);
+    }
+    return p;
+  }
+
+  Future<void> startAuto(WidgetTester tester) async {
+    await tester.tap(find.byKey(const Key('web.bar.topic')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('web.topic.auto')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+  }
+
+  testWidgets('Learn: a pass in the middle of a round (first answer of 10) shows the card 1.1 s later and the countdown starts the next round', (tester) async {
+    await _pump(tester, _pool(), WebState(), seed: {'amc.auto': about('maths/7/alpha', Difficulty.easy).encode()});
+    await startAuto(tester);
+    expect(find.byKey(NextTopicIds.card), findsNothing);
+    await _answer(tester, 1);
+    await tester.pump(const Duration(milliseconds: 1000));
+    expect(find.byKey(NextTopicIds.card), findsNothing, reason: 'the answer feedback is seen first');
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.byKey(NextTopicIds.card), findsOneWidget);
+    expect(find.text('Starting in 5'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 4900));
+    expect(find.byKey(NextTopicIds.card), findsOneWidget, reason: 'not before 5 seconds');
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(NextTopicIds.card), findsNothing);
+    expect(find.byKey(const Key('web.auto.bar')), findsOneWidget);
+    expect(find.textContaining('Beta activity'), findsWidgets);
+    expect(find.byKey(const Key('quiz.option.0')), findsOneWidget, reason: 'the next round is on its first question');
+    // and nothing else fires later (no double start, no second card)
+    await tester.pump(const Duration(seconds: 20));
+    expect(find.byKey(NextTopicIds.card), findsNothing);
+    expect(find.byKey(const Key('quiz.option.0')), findsOneWidget);
+  });
+
+  testWidgets('Learn: the passing answer is the last of the round (the summary is on screen), the card still takes over and goes on', (tester) async {
+    await _pump(tester, _pool(), WebState());
+    await startAuto(tester);
+    await _answer(tester, 10);
+    await tester.pump(const Duration(milliseconds: 1200));
+    expect(find.byKey(NextTopicIds.card), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5, milliseconds: 400));
+    expect(find.byKey(NextTopicIds.card), findsNothing);
+    expect(find.byKey(const Key('quiz.option.0')), findsOneWidget);
+    expect(find.textContaining('Beta activity'), findsWidgets);
+  });
+
+  testWidgets('Learn: the player hits Done on the summary within the 1.1 s of the passing answer; the card shows by itself and goes on', (tester) async {
+    await _pump(tester, _pool(), WebState());
+    await startAuto(tester);
+    await _answer(tester, 10);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const Key('quiz.summary')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('quiz.next')));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(NextTopicIds.card), findsOneWidget);
+    expect(find.text('Starting in 5'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 6));
+    expect(find.byKey(NextTopicIds.card), findsNothing);
+    expect(find.textContaining('Beta activity'), findsWidgets);
+    expect(find.byKey(const Key('quiz.option.0')), findsOneWidget);
+    await tester.pump(const Duration(seconds: 3));
+  });
+
+  testWidgets('the tab loses focus (hidden, paused) while the card counts down: the round still starts', (tester) async {
+    await _pump(tester, _pool(), WebState(), seed: {'amc.auto': about('maths/7/alpha', Difficulty.easy).encode()});
+    await startAuto(tester);
+    await _answer(tester, 1);
+    await tester.pump(const Duration(milliseconds: 1300));
+    expect(find.byKey(NextTopicIds.card), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump(const Duration(seconds: 8));
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(NextTopicIds.card), findsNothing);
+    expect(find.textContaining('Beta activity'), findsWidgets);
+  });
+
+  testWidgets('a real-time game (shared results): a pass in the middle of the round shows the card at the round end and the countdown starts the next round', (tester) async {
+    await _pump(tester, _pool(), WebState(),
+        launch: const WebLinkLaunch(auto: true, gameId: 'flash_review'),
+        size: const Size(1280, 720),
+        seed: {'amc.auto': about('maths/7/alpha', Difficulty.easy).encode()});
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.byKey(const Key('flash_review.start')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('flash_review.start')));
+    await tester.pump();
+    await _flash(tester, 1);
+    // the pass happened (first answer); the round is NOT cut short: no card yet
+    expect(AutoProgress.parse(memoryStorage['amc.auto']).of('maths/7/alpha').easy.complete, isTrue);
+    await tester.pump(const Duration(seconds: 3));
+    expect(find.byKey(NextTopicIds.card), findsNothing);
+    await _flash(tester, 9);
+    await tester.pump(const Duration(milliseconds: 700));
+    expect(find.byKey(NextTopicIds.card), findsOneWidget);
+    expect(find.text('Starting in 5'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5, milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 100)); // the post-frame start of the new round
+    expect(find.byKey(NextTopicIds.card), findsNothing);
+    expect(find.byKey(const Key('flash_review.flip')), findsOneWidget, reason: 'the next round of this game starts at once (no Start screen in between)');
+    expect(find.textContaining('Beta activity'), findsWidgets);
+    await tester.pump(const Duration(seconds: 20));
+    expect(find.byKey(const Key('flash_review.flip')), findsOneWidget);
+    expect(find.byKey(NextTopicIds.card), findsNothing);
+  });
+
+  testWidgets('a real-time game: the pass is the last answer of the round, the card is on the results and goes on', (tester) async {
+    await _pump(tester, _pool(), WebState(),
+        launch: const WebLinkLaunch(auto: true, gameId: 'flash_review'), size: const Size(390, 844));
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.tap(find.byKey(const Key('flash_review.start')));
+    await tester.pump();
+    await _flash(tester, 10);
+    await tester.pump(const Duration(milliseconds: 700));
+    expect(find.byKey(NextTopicIds.card), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5, milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byKey(NextTopicIds.card), findsNothing);
+    expect(find.byKey(const Key('flash_review.start')), findsNothing, reason: 'no Start screen: the round began by itself');
+    expect(find.byKey(const Key('flash_review.flip')), findsOneWidget);
+    expect(find.textContaining('Beta activity'), findsWidgets);
+  });
+
+  testWidgets('a real-time game: the player leaves the round (X) after the pass, before the end: the shell card counts down and goes on', (tester) async {
+    await _pump(tester, _pool(), WebState(),
+        launch: const WebLinkLaunch(auto: true, gameId: 'flash_review'),
+        size: const Size(1280, 720),
+        seed: {'amc.auto': about('maths/7/alpha', Difficulty.easy).encode()});
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.tap(find.byKey(const Key('flash_review.start')));
+    await tester.pump();
+    await _flash(tester, 1);
+    await tester.tap(find.byKey(const Key('flash_review.exit')));
+    await tester.pump(const Duration(milliseconds: 700));
+    expect(find.byKey(NextTopicIds.card), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5, milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byKey(NextTopicIds.card), findsNothing);
+    expect(find.byKey(const Key('flash_review.start')), findsNothing, reason: 'no Start screen: the round began by itself');
+    expect(find.byKey(const Key('flash_review.flip')), findsOneWidget);
+    expect(find.textContaining('Beta activity'), findsWidgets);
+  });
+
+  testWidgets('Stop on the results card (shared results), then Go now: starts once; the countdown never restarts after Stop', (tester) async {
+    await _pump(tester, _pool(), WebState(),
+        launch: const WebLinkLaunch(auto: true, gameId: 'flash_review'), size: const Size(1280, 720));
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.tap(find.byKey(const Key('flash_review.start')));
+    await tester.pump();
+    await _flash(tester, 10);
+    await tester.pump(const Duration(milliseconds: 700));
+    await tester.pump(const Duration(seconds: 2));
+    await tester.tap(find.byKey(NextTopicIds.stop));
+    await tester.pump(const Duration(seconds: 40));
+    expect(find.byKey(NextTopicIds.card), findsOneWidget);
+    expect(find.text('Stopped'), findsOneWidget);
+    await tester.tap(find.byKey(NextTopicIds.go));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byKey(NextTopicIds.card), findsNothing);
+    expect(find.byKey(const Key('flash_review.start')), findsNothing, reason: 'no Start screen: the round began by itself');
+    expect(find.byKey(const Key('flash_review.flip')), findsOneWidget);
+    expect(find.textContaining('Beta activity'), findsWidgets);
+  });
+
+  testWidgets('the last difficulty of the last activity: the "all done" card has no countdown and no timer is left running', (tester) async {
+    var p = const AutoProgress();
+    for (final k in ['maths/7/alpha', 'maths/7/beta']) {
+      for (final d in Difficulty.values) {
+        if (k == 'maths/7/beta' && d == Difficulty.hard) continue;
+        for (var i = 0; i < 10; i++) {
+          p = p.answer(k, d, true);
+        }
+      }
+    }
+    for (var i = 0; i < 9; i++) {
+      p = p.answer('maths/7/beta', Difficulty.hard, true);
+    }
+    await _pump(tester, _pool(), WebState(), seed: {'amc.auto': p.encode()});
+    await startAuto(tester);
+    expect(tester.widget<Text>(find.byKey(const Key('web.auto.difficulty'))).data, 'hard');
+    await _answer(tester, 1);
+    await tester.pump(const Duration(milliseconds: 1300));
+    expect(find.byKey(NextTopicIds.card), findsOneWidget);
+    expect(find.byKey(NextTopicIds.countdown), findsNothing);
+    expect(find.byKey(NextTopicIds.go), findsNothing);
+    await tester.pump(const Duration(seconds: 30));
+    expect(find.byKey(NextTopicIds.card), findsOneWidget, reason: 'nothing to go to: it stays until the player picks a topic');
+  });
+
+  testWidgets('the next topic has a lesson the player has not read: the countdown still starts the round (the lesson is not put in between)', (tester) async {
+    await _pump(tester, _pool(), WebState(), lessonFor: _lessonOfBeta, seed: {'amc.auto': about('maths/7/alpha', Difficulty.easy).encode()});
+    await startAuto(tester);
+    expect(find.byKey(const Key('lesson.screen')), findsNothing, reason: 'alpha has no lesson');
+    await _answer(tester, 1);
+    await tester.pump(const Duration(milliseconds: 1300));
+    expect(find.byKey(NextTopicIds.card), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5, milliseconds: 400));
+    expect(find.byKey(const Key('lesson.screen')), findsNothing);
+    expect(find.byKey(const Key('quiz.option.0')), findsOneWidget);
+    expect(find.textContaining('Beta activity'), findsWidgets);
   });
 }

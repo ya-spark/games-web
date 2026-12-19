@@ -81,6 +81,7 @@ class WebRoundFlow extends RoundFlow {
     this.onProposalGo,
     this.onProposalStop,
     this.onProposalShown,
+    this.startAtOnce = false,
     this.fallback = const [],
   }) {
     loadWebCatalog().then((c) {
@@ -106,6 +107,10 @@ class WebRoundFlow extends RoundFlow {
   final VoidCallback? onProposalGo;
   final VoidCallback? onProposalStop;
   final VoidCallback? onProposalShown;
+
+  /// The round was started by the next-topic countdown: the game skips its intro ([RoundFlow.startAtOnce]).
+  @override
+  final bool startAtOnce;
 
   WebCatalog? _catalog;
   CatalogGame? _next;

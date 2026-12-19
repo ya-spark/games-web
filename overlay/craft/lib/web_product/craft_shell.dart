@@ -69,7 +69,10 @@ class WebLinkLaunch {
 
 /// One round on screen: the game, its session and the topic it plays (null topic = a mixed round of [mixed]).
 class _Round {
-  _Round(this.game, this.session, this.topic, this.mixed, this.epoch, {this.step});
+  _Round(this.game, this.session, this.topic, this.mixed, this.epoch, {this.step, this.startAtOnce = false});
+
+  /// Started by the next-topic countdown (or Go now): the game skips its intro and begins at once.
+  final bool startAtOnce;
   final MiniGame game;
 
   /// The activity and difficulty this round counts for (every answer feeds the pass rule); null: nothing is counted
@@ -582,7 +585,7 @@ class _CraftShellState extends State<CraftShell> {
       _gameId = game.id;
       _lessonView = null;
       _screen = _Screen.playing;
-      _round = _Round(game, session, topic, null, ++_epoch, step: step);
+      _round = _Round(game, session, topic, null, ++_epoch, step: step, startAtOnce: _takeStartAtOnce());
     });
   }
 
@@ -617,6 +620,14 @@ class _CraftShellState extends State<CraftShell> {
     setState(() {});
   }
 
+  /// Set by the next-topic countdown (or Go now); the next round created takes it (once).
+  bool _startNextAtOnce = false;
+  bool _takeStartAtOnce() {
+    final v = _startNextAtOnce;
+    _startNextAtOnce = false;
+    return v;
+  }
+
   /// "Go now" or the end of the countdown: the proposed topic starts, in this game or the other one.
   void _goProposal() {
     final p = _proposal;
@@ -625,11 +636,14 @@ class _CraftShellState extends State<CraftShell> {
     if (p == null || step == null || year == null || !mounted) return;
     final game = _gameFor(p.gameId);
     _clearProposal();
+    _startNextAtOnce = true;
+    // The countdown always leads to the next ROUND (owner, 19 Dec 2026): a lesson the player has not read is not
+    // put in between (it waited for a click, so with no action nothing started). It stays one tap away ("Lesson").
     if (_auto) {
-      _startAutoStep(game, step);
+      _startAutoStep(game, step, lessonChecked: true);
     } else {
       final t = _topicOfKey(year, step.activityKey);
-      if (t != null) _begin(game.id, topic: t, difficulty: step.difficulty);
+      if (t != null) _begin(game.id, topic: t, difficulty: step.difficulty, lessonChecked: true);
     }
   }
 
@@ -940,7 +954,7 @@ class _CraftShellState extends State<CraftShell> {
     setState(() {
       _gameId = game.id;
       _screen = _Screen.playing;
-      _round = _Round(game, round, t, mixed, ++_epoch, step: step);
+      _round = _Round(game, round, t, mixed, ++_epoch, step: step, startAtOnce: _takeStartAtOnce());
     });
   }
 
@@ -1323,6 +1337,7 @@ class _CraftShellState extends State<CraftShell> {
       },
       onProposalStop: _stopProposal,
       onProposalShown: () => _proposalShown = true,
+      startAtOnce: r.startAtOnce,
       onOpen: (g) {
         if (g.isCraft && _gameFor(g.gameId).id == g.gameId && g.gameId != _quiz) {
           _begin(g.gameId, topic: r.topic, mixed: r.mixed);
