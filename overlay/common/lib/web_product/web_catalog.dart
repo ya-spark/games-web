@@ -132,7 +132,22 @@ class WebCatalog {
   }
 }
 
-Future<WebCatalog?> loadWebCatalog() async {
+Future<WebCatalog?>? _catalogOnce;
+
+/// The site's catalog. One read per page, shared by every caller (the bar and the flow both ask); a failed read is
+/// tried again on the next call.
+Future<WebCatalog?> loadWebCatalog() {
+  final cached = _catalogOnce;
+  if (cached != null) return cached;
+  final read = _readWebCatalog();
+  _catalogOnce = read;
+  read.then((c) {
+    if (c == null && identical(_catalogOnce, read)) _catalogOnce = null;
+  });
+  return read;
+}
+
+Future<WebCatalog?> _readWebCatalog() async {
   try {
     final text = await fetchText('/catalog.json');
     return text == null ? null : WebCatalog.fromJson(jsonDecode(text));

@@ -19,6 +19,7 @@ import '../ui/theme/design_loader.dart';
 import '../ui/theme/design_scope.dart';
 import '../ui/theme/design_tokens.dart';
 import 'craft_shell.dart';
+import 'lazy_packs.dart';
 import 'web_link.dart';
 import 'web_platform.dart';
 import 'web_state.dart';
@@ -39,23 +40,32 @@ Future<void> main() async {
   final design = config.designId == null
       ? null
       : await DesignBundle.load(config.designId!);
-  final packs = await services.learning?.loadedPacks() ?? const <LoadedPack>[];
+  // Packs are read per year (lazy_packs.dart): the index first, then the year the player starts in. Other years are
+  // read when picked.
+  final lazy = LazyYearPacks(services.learning?.repository);
+  final years = await lazy.loadYears();
+  final link = WebLink.fromUri(Uri.base);
+  final startYear = WebLinkLaunch.fromLink(link).year ?? loadWebState().year;
+  if (startYear != null && years.contains(startYear)) {
+    try {
+      await lazy.ensureYear(startYear);
+    } on Object {
+      // the shell then shows the year with no topics; picking a year reads it again
+    }
+  }
   Topics? topics;
   try {
     topics = Topics.parse(await rootBundle.loadString('assets/content/topics.yaml'));
   } on Object {
     topics = null; // topics are then listed in id order
   }
-  // Everything in the built-in packs is open (fullUnlock), on an empty progress.
-  final open = OpenItems.compute(packs, const ChildProgress(), fullUnlock: true);
   runApp(
     WebLearningApp(
       services: services,
       design: design,
-      packs: packs,
-      open: open,
+      lazy: lazy,
       topics: topics,
-      link: WebLink.fromUri(Uri.base),
+      link: link,
     ),
   );
 }
@@ -65,15 +75,15 @@ class WebLearningApp extends StatefulWidget {
     super.key,
     required this.services,
     required this.design,
-    required this.packs,
-    required this.open,
+    required this.lazy,
     required this.topics,
     required this.link,
   });
   final Services services;
   final DesignBundle? design;
-  final List<LoadedPack> packs;
-  final List<PoolItem> open;
+
+  /// The packs read so far (every item open: fullUnlock, on an empty progress) and the years the index lists.
+  final LazyYearPacks lazy;
   final Topics? topics;
   final WebLink link;
 
@@ -86,7 +96,7 @@ class _WebLearningAppState extends State<WebLearningApp> {
   late final WebLinkLaunch _launch = WebLinkLaunch.fromLink(widget.link);
   int? _year;
 
-  List<int> get _years => ({for (final p in widget.open) p.year}.toList()..sort());
+  List<int> get _years => widget.lazy.years;
 
   @override
   void initState() {
@@ -96,10 +106,28 @@ class _WebLearningAppState extends State<WebLearningApp> {
     _year = y != null && _years.contains(y) ? y : null;
   }
 
-  void _setYear(int y) {
+  /// Reads the packs of the year first (a year already read answers at once), then switches to it.
+  Future<void> _setYear(int y) async {
+    try {
+      await widget.lazy.ensureYear(y);
+    } on Object {
+      // switch anyway: the shell shows the year with no topics and picking it again reads it again
+    }
+    if (!mounted) return;
     _ws.year = y;
     saveWebState(_ws);
     setState(() => _year = y);
+  }
+
+  /// A game that plays nothing this year asks which other years it does play: read the rest, then show them.
+  Future<void> _loadOtherYears() async {
+    if (widget.lazy.allLoaded) return;
+    try {
+      await widget.lazy.ensureAll();
+    } on Object {
+      return;
+    }
+    if (mounted) setState(() {});
   }
 
   @override
@@ -141,8 +169,9 @@ class _WebLearningAppState extends State<WebLearningApp> {
               ),
         home: CraftShell(
           services: widget.services,
-          packs: widget.packs,
-          open: widget.open,
+          packs: widget.lazy.packs,
+          open: widget.lazy.open,
+          loadOtherYears: _loadOtherYears,
           topics: widget.topics,
           years: _years,
           year: year,

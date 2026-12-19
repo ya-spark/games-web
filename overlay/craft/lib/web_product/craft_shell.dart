@@ -113,7 +113,12 @@ class CraftShell extends StatefulWidget {
     required this.launch,
     required this.state,
     this.lessonFor,
+    this.loadOtherYears,
   });
+
+  /// Reads the packs of the years not read yet (they load per year); the owner then passes the longer lists. Null: all
+  /// years are already here (tests).
+  final Future<void> Function()? loadOtherYears;
 
   /// Finds the lesson of a topic. Null: read through the content index (`services.learning`). Tests pass their own.
   final Future<Lesson?> Function(TopicRef topic)? lessonFor;
@@ -186,6 +191,11 @@ class _CraftShellState extends State<CraftShell> {
   @override
   void didUpdateWidget(CraftShell old) {
     super.didUpdateWidget(old);
+    final u = _unsupported;
+    if (!identical(old.open, widget.open) && old.year == widget.year && _screen == _Screen.unsupported && u != null && u.playable.isEmpty) {
+      _begin(_gameId, topic: u.topic, mixed: u.mixed, lessonChecked: true); // more years were read: list the ones that play it
+      return;
+    }
     if (old.year != widget.year) {
       _prefetchLessons();
       final after = _afterYear;
@@ -477,6 +487,7 @@ class _CraftShellState extends State<CraftShell> {
       // None this year: the other years it does play, each with the first topic it can run there (same check).
       final otherYears = <(int, TopicRef)>[];
       if (playable.isEmpty) {
+        widget.loadOtherYears?.call(); // when more years arrive, didUpdateWidget runs this again
         for (final y in [...widget.years]..sort()) {
           if (y == year) continue;
           for (final o in _topicsOf(y)) {

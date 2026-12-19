@@ -75,16 +75,30 @@ if [ "$FAMILY" = craft ] && [ -f "$TMP/app/test/web_minigames_test.dart" ]; then
   MINIGAMES_OUT="$TMP/app/build/web/minigames.json" flutter test test/web_minigames_test.dart >/dev/null 2>&1 \
     || echo "WARNING: could not list the minigames for $SLUG; the catalog will show Quick quiz only"
 fi
-# Craft games read their ~90 content packs one after another at start-up; over a real network that is one round trip
-# each. Start all the downloads in parallel from the page itself (the server lets the browser reuse them for a few
-# minutes), so the app's one-by-one reads come from the browser cache.
+# Craft games read their content packs one year at a time (overlay/craft lib/web_product/lazy_packs.dart). Over a real
+# network each file is a round trip, so the page itself starts the downloads for the year the player will open (the
+# year in the address, else the saved one): it reads index.json, then fetches the packs and lessons of that year in
+# parallel. The app's own reads of the same files take over those in-flight requests (one download, not two); a file the
+# app asks for that was not prefetched is fetched normally. No saved year yet = only index.json and topics.yaml.
 if [ "$FAMILY" = craft ] && [ -d "$TMP/app/assets/content" ]; then
-  LIST="$(cd "$TMP/app/assets/content" && { echo index.json; echo topics.yaml; ls packs/*.json 2>/dev/null; } | sed 's/.*/"&"/' | paste -sd, -)"
-  python3 - "$TMP/app/build/web/index.html" "$LIST" <<'PY'
+  python3 - "$TMP/app/build/web/index.html" <<'PY'
 import sys
-p, lst = sys.argv[1], sys.argv[2]
+p = sys.argv[1]
 s = open(p).read()
-tag = ('<script>(function(){try{[' + lst + '].forEach(function(f){fetch("assets/assets/content/"+f)})}catch(e){}})();</script>')
+js = r"""(function(){try{
+var B='assets/assets/content/',P={},nf=window.fetch;
+function abs(u){return new URL(u,document.baseURI).href}
+function pre(f){var u=abs(B+f);return P[u]=nf.call(window,u)}
+function year(){var h=location.hash,m=/^#\/play\/[^\/]+\/[^\/]+\/(\d{1,2})(?:\/|$)/.exec(h)||/^#\/(?:learn|lesson|topic)\/[^\/]+\/(\d{1,2})(?:\/|$)/.exec(h);
+if(m)return +m[1];try{var s=JSON.parse(localStorage.getItem('amc.state'));if(s&&typeof s.year==='number')return s.year}catch(e){}return null}
+window.fetch=function(i,o){try{var u=typeof i==='string'?i:(i&&i.url);u=u&&abs(u);var m=String((o&&o.method)||(i&&i.method)||'GET').toUpperCase();
+if(u&&P[u]&&m==='GET'){var p=P[u];delete P[u];return p.then(function(r){return r.ok?r.clone():nf.call(window,i,o)},function(){return nf.call(window,i,o)})}}catch(e){}
+return nf.apply(window,arguments)};
+pre('topics.yaml');
+pre('index.json').then(function(r){return r.clone().json()}).then(function(ix){var y=year();if(y===null)return;
+(ix.packs||[]).forEach(function(p){if(p.year===y){if(p.file&&p.file.path)pre(p.file.path);if(p.lesson&&p.lesson.path)pre(p.lesson.path)}})}).catch(function(){});
+}catch(e){}})();"""
+tag = '<script>' + js + '</script>'
 assert '</head>' in s
 open(p, 'w').write(s.replace('</head>', tag + '</head>', 1))
 PY
