@@ -3,13 +3,15 @@
 // and dark (the badge has its own background). Drawn on a 100 x 100 canvas and scaled.
 import 'package:flutter/material.dart';
 
+import 'topic_art_acts.dart';
+
 class TopicArt extends StatelessWidget {
   const TopicArt(this.topicId, {super.key, this.size = 36});
   final String topicId;
   final double size;
 
   /// Whether this topic has its own art (others keep the plain icon).
-  static bool has(String topicId) => _style.containsKey(topicId);
+  static bool has(String topicId) => _style.containsKey(topicId) || actStyle(topicId) != null;
 
   @override
   Widget build(BuildContext context) => ExcludeSemantics(
@@ -17,7 +19,7 @@ class TopicArt extends StatelessWidget {
           key: Key('web.art.$topicId'),
           width: size,
           height: size,
-          child: CustomPaint(painter: _ArtPainter(topicId)),
+          child: CustomPaint(painter: _ArtPainter(actAlias[topicId] ?? topicId)),
         ),
       );
 }
@@ -54,7 +56,7 @@ class _ArtPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final s = _style[id];
+    final s = _style[id] ?? actStyle(id);
     if (s == null) return;
     canvas.save();
     canvas.scale(size.width / 100, size.height / 100);
@@ -68,14 +70,15 @@ class _ArtPainter extends CustomPainter {
     canvas.clipRRect(box);
     // A soft highlight in the top corner gives the flat badge some depth.
     canvas.drawCircle(const Offset(18, 12), 34, Paint()..color = Colors.white.withValues(alpha: 0.16));
-    _glyph(canvas);
+    _glyph(canvas, s.$1);
     canvas.restore();
   }
 
   void _rr(Canvas c, double x, double y, double w, double h, Paint p, [double r = 6]) =>
       c.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(x, y, w, h), Radius.circular(r)), p);
 
-  void _glyph(Canvas c) {
+  void _glyph(Canvas c, Color dark) {
+    if (id.startsWith('act_')) return paintActGlyph(c, id, dark);
     switch (id) {
       case 'number_properties': // building blocks: a 3 x 3 grid of tiles, one lit
         for (var r = 0; r < 3; r++) {
