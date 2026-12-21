@@ -87,6 +87,86 @@ assert.strictEqual(R.fmtDateTime(new Date(2026, 11, 21, 9, 5).getTime()), 'Mon 2
 assert.strictEqual(R.fmtDateTime(new Date(2026, 11, 21, 0, 0).getTime()), 'Mon 21 Dec 2026, 12:00 am');
 assert.strictEqual(R.fmtDateTime(new Date(2026, 11, 21, 13, 40).getTime()), 'Mon 21 Dec 2026, 1:40 pm');
 
+// chosen date / week / month (owner, 21 Dec 2026): anchored buckets, period totals, Prev / Next / Today
+function day(y, m, d) { return new Date(y, m - 1, d); }
+function t(d) { return d.getTime(); }
+assert.strictEqual(t(R.parseDate('2026-12-03')), t(day(2026, 12, 3)));
+assert.strictEqual(t(R.parseDate('2026-11')), t(day(2026, 11, 1)));
+assert.strictEqual(R.parseDate('2026-02-31'), null); assert.strictEqual(R.parseDate(''), null); assert.strictEqual(R.parseDate('x'), null);
+assert.strictEqual(R.monthKey(now), '2026-12');
+// hour view on a chosen day: midnight to midnight
+const hd = R.buckets('hour', now, day(2026, 12, 20));
+assert.strictEqual(hd.length, 24); assert.strictEqual(hd[0].label, '12am'); assert.strictEqual(hd[23].label, '11pm');
+assert.strictEqual(t(hd[0].start), t(day(2026, 12, 20))); assert.strictEqual(t(hd[23].end), t(day(2026, 12, 21)));
+const hsA = R.series(active, 'hour', now, day(2026, 12, 20));
+assert.strictEqual(hsA[22].seconds, 600); assert.strictEqual(hsA.reduce(function (a, b) { return a + b.seconds; }, 0), 600);
+// day view: the 14 days ending on the chosen date, chosen day marked
+const dd = R.series(active, 'day', now, day(2026, 12, 20));
+assert.strictEqual(dd.length, 14); assert.strictEqual(dd[13].label, 'Sun 20'); assert.strictEqual(dd[13].seconds, 600); assert.strictEqual(dd[13].sel, true);
+assert.strictEqual(dd[0].label, 'Mon 7'); assert.strictEqual(dd[12].sel, false);
+// week view: 12 weeks ending with the chosen date's week (Monday start), that week marked
+const wd = R.series(active, 'week', now, day(2026, 12, 16)); // a Wednesday
+assert.strictEqual(wd.length, 12); assert.strictEqual(wd[11].label, '14 Dec'); assert.strictEqual(wd[11].sel, true); assert.strictEqual(wd[11].seconds, 600);
+assert.strictEqual(wd[0].label, '28 Sep');
+assert.strictEqual(R.buckets('week', now, day(2026, 12, 20))[11].label, '14 Dec'); // Sunday stays in its week
+// month view: 12 months ending with the chosen month
+const md = R.series(active, 'month', now, day(2026, 11, 15));
+assert.strictEqual(md[11].label, 'Nov'); assert.strictEqual(md[11].seconds, 60); assert.strictEqual(md[0].label, 'Dec'); assert.strictEqual(md[11].sel, true);
+// the latest view (no anchor) marks the current day, week and month, not hours
+assert.strictEqual(R.series(active, 'week', now)[11].sel, true); assert.strictEqual(R.series(active, 'hour', now)[23].sel, false);
+// period label and total
+let p = R.period('week', now, day(2026, 12, 16));
+assert.strictEqual(p.long, 'Week of 14 Dec 2026'); assert.strictEqual(R.sumRange(active, p.start, p.end), 600);
+p = R.period('hour', now, null); assert.strictEqual(p.long, 'Last 24 hours'); assert.strictEqual(R.sumRange(active, p.start, p.end), 1020);
+p = R.period('hour', now, day(2026, 12, 21)); assert.strictEqual(p.long, 'Mon 21 Dec 2026'); assert.strictEqual(R.sumRange(active, p.start, p.end), 420);
+p = R.period('day', now, null); assert.strictEqual(p.long, 'Mon 21 Dec 2026');
+p = R.period('month', now, day(2026, 11, 30)); assert.strictEqual(p.long, 'Nov 2026'); assert.strictEqual(R.sumRange(active, p.start, p.end), 60);
+// Prev / Next: hour a day, day 7 days, week a week, month a month; never past today
+assert.strictEqual(t(R.step('hour', null, -1, now)), t(day(2026, 12, 20)));
+assert.strictEqual(t(R.step('day', day(2026, 12, 20), -1, now)), t(day(2026, 12, 13)));
+assert.strictEqual(t(R.step('day', day(2026, 12, 18), 1, now)), t(day(2026, 12, 21))); // would be 25 Dec: kept at today
+assert.strictEqual(t(R.step('week', day(2026, 12, 16), 1, now)), t(day(2026, 12, 21)));
+assert.strictEqual(t(R.step('week', day(2026, 12, 2), 1, now)), t(day(2026, 12, 9)));
+assert.strictEqual(t(R.step('month', day(2026, 3, 31), -1, now)), t(day(2026, 2, 28))); // last day of a short month
+assert.strictEqual(t(R.step('month', day(2026, 1, 15), -1, now)), t(day(2025, 12, 15))); // across a year
+assert.strictEqual(t(R.step('month', day(2026, 11, 30), 1, now)), t(day(2026, 12, 21)));
+assert.strictEqual(R.canNext('hour', null, now), false);
+assert.strictEqual(R.canNext('hour', day(2026, 12, 21), now), false);
+assert.strictEqual(R.canNext('hour', day(2026, 12, 20), now), true);
+assert.strictEqual(R.canNext('week', day(2026, 12, 21), new Date(2026, 11, 27, 12)), false); // same week
+assert.strictEqual(R.canNext('week', day(2026, 12, 20), now), true);
+assert.strictEqual(R.canNext('month', day(2026, 12, 1), now), false);
+assert.strictEqual(R.canNext('month', day(2026, 11, 30), now), true);
+
+// clock changes: the chosen day keeps its real hours in every time zone (TZ=Australia/Sydney, America/New_York)
+function dstDays(year) { // days of the year whose midnight-to-midnight is not 24 h here
+  const out = [];
+  for (let d = day(year, 1, 1); d.getFullYear() === year; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) {
+    const n = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
+    if (n - d !== 86400000) out.push([d, (n - d) / 3600000]);
+  }
+  return out;
+}
+dstDays(2026).forEach(function (x) {
+  const b = R.buckets('hour', now, x[0]);
+  assert.strictEqual(b.length, x[1]); // 23 or 25 bars
+  assert.strictEqual(t(b[0].start), t(x[0])); assert.strictEqual(t(b[b.length - 1].end), t(x[0]) + x[1] * 3600000);
+  for (let i = 1; i < b.length; i++) assert.strictEqual(t(b[i].start), t(b[i - 1].end));
+  const p2 = R.period('hour', now, x[0]); assert.strictEqual(t(p2.end) - t(p2.start), x[1] * 3600000);
+  // every hour key of that day lands in exactly one bar
+  const act = {}; for (let h = 0; h < 24; h++) act[R.dayKey(x[0]) + 'T' + (h < 10 ? '0' : '') + h] = 1;
+  const sum = R.series(act, 'hour', now, x[0]).reduce(function (a, c) { return a + c.seconds; }, 0);
+  assert.strictEqual(sum, R.sumRange(act, p2.start, p2.end));
+  assert.ok(sum >= 23 && sum <= 24);
+  // stepping a day over the change lands on the next midnight
+  assert.strictEqual(t(R.step('hour', x[0], 1, new Date(2027, 0, 1))), t(new Date(x[0].getFullYear(), x[0].getMonth(), x[0].getDate() + 1)));
+  // the week holding the change still has 7 day bars, each from midnight
+  const wk = R.buckets('day', now, R.step('hour', x[0], 1, new Date(2027, 0, 1)));
+  wk.forEach(function (w) { assert.strictEqual(w.start.getHours(), 0); });
+});
+const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+if (tz === 'Australia/Sydney' || tz === 'America/New_York') assert.strictEqual(dstDays(2026).length, 2, 'two clock changes in ' + tz);
+
 // clear removes the report keys only
 const removed = [];
 R.clear(function (k) { removed.push(k); });

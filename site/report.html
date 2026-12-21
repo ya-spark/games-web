@@ -31,9 +31,18 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
   .seg { display: inline-flex; border: 1px solid #7C8FD6; border-radius: 999px; overflow: hidden; margin: 0 0 8px; }
   .seg button { background: transparent; color: var(--ink); border: 0; min-height: 40px; min-width: 64px; padding: 0 14px; font: inherit; font-weight: 600; cursor: pointer; }
   .seg button[aria-pressed="true"] { background: var(--half); color: #0B1020; }
+  .pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 8px; }
+  .pick button, .pick input { background: transparent; color: var(--ink); border: 1px solid #7C8FD6; border-radius: 999px; min-height: 40px; padding: 0 14px; font: inherit; font-weight: 600; }
+  .pick button { cursor: pointer; }
+  .pick button:disabled { opacity: .4; cursor: default; }
+  .pick input { color-scheme: dark; min-width: 0; }
+  .per { margin: 0 0 6px; }
+  .per b { color: var(--glow); }
+  .per span { color: var(--muted); font-size: .9rem; }
   .chart { height: clamp(200px, 36vh, 300px); }
   .chart svg { display: block; width: 100%; height: 100%; }
   .chart .bar { fill: var(--half); }
+  .chart .bar.sel { fill: var(--focus); }
   .chart .bar:hover { fill: var(--glow); }
   .chart .grid { stroke: var(--line); stroke-width: 1; }
   .chart text { fill: var(--muted); font-size: 13px; }
@@ -79,6 +88,16 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
         <button type="button" data-mode="week" aria-pressed="false">Week</button>
         <button type="button" data-mode="month" aria-pressed="false">Month</button>
       </div>
+      <div class="pick" role="group" aria-label="Choose the period">
+        <button type="button" id="prev" aria-label="Previous">&#8249; Prev</button>
+        <label class="sr" for="pickDate">Date</label>
+        <input type="date" id="pickDate">
+        <label class="sr" for="pickMonth">Month</label>
+        <input type="month" id="pickMonth" hidden>
+        <button type="button" id="next" aria-label="Next">Next &#8250;</button>
+        <button type="button" id="today">Today</button>
+      </div>
+      <p class="per" id="per"></p>
       <div class="chart"><svg id="chart" viewBox="0 0 960 300" role="img" aria-labelledby="chartT"><title id="chartT">Active time</title></svg></div>
       <p class="note">Counted only while a game is on screen and played (a tap, click or key in the last minute).</p>
     </div>
@@ -105,7 +124,7 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
   'use strict';
   var R = window.AMCReport, NS = 'http://www.w3.org/2000/svg', $ = function (id) { return document.getElementById(id); };
   var get = function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } };
-  var data = R.load(get), names = R.namesFrom(null), mode = 'day', doneShown = 50;
+  var data = R.load(get), names = R.namesFrom(null), mode = 'day', anchor = null, doneShown = 50; // anchor: chosen date, null = latest
 
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function svgEl(n, attrs) { var e = document.createElementNS(NS, n); for (var k in attrs) e.setAttribute(k, attrs[k]); return e; }
@@ -118,13 +137,29 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
     });
   }
 
+  var UNIT = { hour: 'day', day: 'day', week: 'week', month: 'month' };
+  function drawPicker(now) {
+    var ref = anchor || now, isMonth = mode === 'month';
+    $('pickDate').hidden = isMonth; $('pickMonth').hidden = !isMonth;
+    $('pickDate').max = R.dayKey(now); $('pickMonth').max = R.monthKey(now);
+    $('pickDate').value = R.dayKey(ref); $('pickMonth').value = R.monthKey(ref);
+    $('prev').setAttribute('aria-label', 'Previous ' + (mode === 'day' ? 'week' : UNIT[mode]));
+    $('next').setAttribute('aria-label', 'Next ' + (mode === 'day' ? 'week' : UNIT[mode]));
+    $('next').disabled = !R.canNext(mode, anchor, now);
+  }
+
   function drawChart() {
-    var svg = $('chart'), s = R.series(data.active, mode, new Date());
+    var now = new Date(), svg = $('chart'), s = R.series(data.active, mode, now, anchor);
+    drawPicker(now);
     while (svg.childNodes.length > 1) svg.removeChild(svg.lastChild); // keep the <title>
     var W = 960, H = 300, L = 56, B = 34, T = 12, Rr = 8, max = 0, total = 0;
     s.forEach(function (b) { if (b.seconds > max) max = b.seconds; total += b.seconds; });
     var hours = max >= 3 * 3600, unit = hours ? 3600 : 60, top = Math.max(1, Math.ceil(max / unit / 4)) * 4;
     $('chartT').textContent = 'Active time by ' + mode + ': ' + R.fmtDuration(total) + ' in the period shown';
+    var p = R.period(mode, now, anchor), per = $('per');
+    while (per.firstChild) per.removeChild(per.firstChild);
+    per.appendChild(document.createTextNode(p.long + ': ')); per.appendChild(el('b', null, R.fmtDuration(R.sumRange(data.active, p.start, p.end))));
+    if (mode !== 'hour') per.appendChild(el('span', null, '  \u00b7  ' + s.length + ' ' + mode + 's shown: ' + R.fmtDuration(total)));
     for (var i = 0; i <= 4; i++) {
       var v = top / 4 * i, y = H - B - (H - B - T) * i / 4;
       svg.appendChild(svgEl('line', { class: 'grid', x1: L, x2: W - Rr, y1: y, y2: y }));
@@ -133,7 +168,7 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
     var n = s.length, slot = (W - L - Rr) / n, bw = Math.max(4, slot * 0.7), every = n > 14 ? 3 : 1;
     s.forEach(function (b, i) {
       var h = (H - B - T) * (b.seconds / unit) / top, x = L + slot * i + (slot - bw) / 2;
-      var r = svgEl('rect', { class: 'bar', x: x, y: H - B - h, width: bw, height: Math.max(0, h), rx: 3 });
+      var r = svgEl('rect', { class: b.sel ? 'bar sel' : 'bar', x: x, y: H - B - h, width: bw, height: Math.max(0, h), rx: 3 });
       var tt = svgEl('title', {}); tt.textContent = b.long + ': ' + R.fmtDuration(b.seconds); r.appendChild(tt);
       svg.appendChild(r);
       if (i % every === 0 || i === n - 1) {
@@ -226,6 +261,18 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
       drawChart();
       $('status').textContent = 'Showing active time by ' + mode + '.';
     });
+  });
+  function setAnchor(d, say) {
+    var now = new Date(), today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    anchor = d && d.getTime() > today.getTime() ? today : d;
+    drawChart();
+    $('status').textContent = say || ('Showing ' + R.period(mode, now, anchor).long + '.');
+  }
+  $('prev').addEventListener('click', function () { setAnchor(R.step(mode, anchor, -1, new Date())); });
+  $('next').addEventListener('click', function () { if (R.canNext(mode, anchor, new Date())) setAnchor(R.step(mode, anchor, 1, new Date())); });
+  $('today').addEventListener('click', function () { setAnchor(null, 'Showing the latest active time.'); });
+  ['pickDate', 'pickMonth'].forEach(function (id) {
+    $(id).addEventListener('change', function () { var d = R.parseDate($(id).value); if (d) setAnchor(d); });
   });
   $('doneMore').addEventListener('click', function () { doneShown += 100; drawDone(); });
   $('clear').addEventListener('click', function () {

@@ -30,7 +30,8 @@ time, game, activity, level, question, the answer given when the game reports it
 taken; newest 5000), active play time (`amc.active` by local hour, `amc.activeAct` by day and activity; counted only while
 the page is visible and was used in the last minute) and completions (`amc.done`: rounds, passed levels, known topics).
 No names or other personal details. `/report.html` (`site/report.html`, `site/report.js`) shows them and its "Clear report
-data" removes only these keys. Writer: `overlay/common/lib/web_product/web_report.dart` and `web_active.dart`.
+data" removes only these keys. Its active-time chart (Hour, Day, Week, Month) can be moved to a chosen date, week or month
+(date or month picker, Prev / Next, Today) and shows that period's total. Writer: `overlay/common/lib/web_product/web_report.dart` and `web_active.dart`.
 
 ## How it works
 - `games.yaml` lists the builds: id (`slug`), old address (`legacy`), the app repo the code comes from, and the overlay family.

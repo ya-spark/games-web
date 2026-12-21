@@ -40,43 +40,113 @@
   /* Monday 00:00 of the week of d (local). */
   function startOfWeek(d) { var s = startOfDay(d); s.setDate(s.getDate() - ((s.getDay() + 6) % 7)); return s; }
 
-  /* The buckets of the chart, oldest first: [{label, long, start, end}] (Dates, end exclusive).
-     hour: the last 24 hours; day: 14 days; week: 12 weeks (Monday first); month: 12 months. */
-  function buckets(mode, now) {
-    var out = [], i, s, e;
-    if (mode === 'hour') {
+  function startOfMonth(d) { return new Date(d.getFullYear(), d.getMonth(), 1); }
+  function addDays(d, n) { var x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() + n); return x; }
+  function hourLabel(hr) { return (hr % 12 === 0 ? 12 : hr % 12) + (hr < 12 ? 'am' : 'pm'); }
+  function dayLong(s) { return DAY[s.getDay()] + ' ' + s.getDate() + ' ' + MON[s.getMonth()] + ' ' + s.getFullYear(); }
+  /* "YYYY-MM-DD" or "YYYY-MM" (from a date or month input) to local midnight, or null. */
+  function parseDate(v) {
+    var m = /^(\d{4})-(\d{2})(?:-(\d{2}))?$/.exec(String(v || ''));
+    if (!m) return null;
+    var d = new Date(+m[1], +m[2] - 1, m[3] ? +m[3] : 1);
+    return d.getMonth() === +m[2] - 1 ? d : null;
+  }
+  function monthKey(d) { return d.getFullYear() + '-' + two(d.getMonth() + 1); }
+
+  /* The buckets of the chart, oldest first: [{label, long, start, end, sel}] (Dates, end exclusive).
+     With no anchor (the latest): hour = the last 24 hours, day = 14 days, week = 12 weeks (Monday first),
+     month = 12 months, each ending now. With an anchor date (owner, 21 Dec 2026, "select date / week"):
+     hour = each hour of that day (23 or 25 on a clock-change day), day = the 14 days ending on it, week = the
+     12 weeks ending with its week, month = the 12 months ending with its month. sel marks the chosen day, week
+     or month (the last bar). */
+  function buckets(mode, now, anchor) {
+    var out = [], i, s, e, ref = anchor || now;
+    if (mode === 'hour' && anchor) {
+      var d0 = startOfDay(anchor), d1 = addDays(d0, 1).getTime();
+      // Step in real hours, not clock hours, so a clock-change day has its true 23 or 25 hours.
+      for (s = d0; s.getTime() < d1; s = e) {
+        e = new Date(s.getTime() + 3600000);
+        if (e.getTime() > d1) e = new Date(d1);
+        out.push({ label: hourLabel(s.getHours()), long: dayLong(s) + ', ' + hourLabel(s.getHours()), start: s, end: e, sel: false });
+      }
+    } else if (mode === 'hour') {
       var h0 = new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours());
       for (i = 23; i >= 0; i--) {
         s = new Date(h0); s.setHours(s.getHours() - i); e = new Date(s); e.setHours(e.getHours() + 1);
-        var hr = s.getHours(), lab = (hr % 12 === 0 ? 12 : hr % 12) + (hr < 12 ? 'am' : 'pm');
-        out.push({ label: lab, long: DAY[s.getDay()] + ' ' + s.getDate() + ' ' + MON[s.getMonth()] + ', ' + lab, start: s, end: e });
+        out.push({ label: hourLabel(s.getHours()), long: DAY[s.getDay()] + ' ' + s.getDate() + ' ' + MON[s.getMonth()] + ', ' + hourLabel(s.getHours()), start: s, end: e, sel: false });
       }
     } else if (mode === 'week') {
-      var w0 = startOfWeek(now);
+      var w0 = startOfWeek(ref);
       for (i = 11; i >= 0; i--) {
         s = new Date(w0); s.setDate(s.getDate() - 7 * i); e = new Date(s); e.setDate(e.getDate() + 7);
-        out.push({ label: s.getDate() + ' ' + MON[s.getMonth()], long: 'Week of ' + s.getDate() + ' ' + MON[s.getMonth()] + ' ' + s.getFullYear(), start: s, end: e });
+        out.push({ label: s.getDate() + ' ' + MON[s.getMonth()], long: 'Week of ' + s.getDate() + ' ' + MON[s.getMonth()] + ' ' + s.getFullYear(), start: s, end: e, sel: i === 0 });
       }
     } else if (mode === 'month') {
       for (i = 11; i >= 0; i--) {
-        s = new Date(now.getFullYear(), now.getMonth() - i, 1); e = new Date(s.getFullYear(), s.getMonth() + 1, 1);
-        out.push({ label: MON[s.getMonth()], long: MON[s.getMonth()] + ' ' + s.getFullYear(), start: s, end: e });
+        s = new Date(ref.getFullYear(), ref.getMonth() - i, 1); e = new Date(s.getFullYear(), s.getMonth() + 1, 1);
+        out.push({ label: MON[s.getMonth()], long: MON[s.getMonth()] + ' ' + s.getFullYear(), start: s, end: e, sel: i === 0 });
       }
     } else { // day
-      var d0 = startOfDay(now);
+      var dd = startOfDay(ref);
       for (i = 13; i >= 0; i--) {
-        s = new Date(d0); s.setDate(s.getDate() - i); e = new Date(s); e.setDate(e.getDate() + 1);
-        out.push({ label: DAY[s.getDay()] + ' ' + s.getDate(), long: DAY[s.getDay()] + ' ' + s.getDate() + ' ' + MON[s.getMonth()] + ' ' + s.getFullYear(), start: s, end: e });
+        s = new Date(dd); s.setDate(s.getDate() - i); e = new Date(s); e.setDate(e.getDate() + 1);
+        out.push({ label: DAY[s.getDay()] + ' ' + s.getDate(), long: dayLong(s), start: s, end: e, sel: i === 0 });
       }
     }
     return out;
   }
 
+  /* The chosen period of a view: {start, end, long} (hour: the day, or the last 24 hours with no anchor;
+     day: the day; week: its week; month: its month). */
+  function period(mode, now, anchor) {
+    var ref = anchor || now, s, e;
+    if (mode === 'hour' && !anchor) {
+      var bs = buckets('hour', now);
+      return { start: bs[0].start, end: bs[bs.length - 1].end, long: 'Last 24 hours' };
+    }
+    if (mode === 'week') { s = startOfWeek(ref); e = addDays(s, 7); return { start: s, end: e, long: 'Week of ' + s.getDate() + ' ' + MON[s.getMonth()] + ' ' + s.getFullYear() }; }
+    if (mode === 'month') { s = startOfMonth(ref); e = new Date(s.getFullYear(), s.getMonth() + 1, 1); return { start: s, end: e, long: MON[s.getMonth()] + ' ' + s.getFullYear() }; }
+    s = startOfDay(ref); e = addDays(s, 1);
+    return { start: s, end: e, long: dayLong(s) };
+  }
+
+  /* Seconds of active play from start (inclusive) to end (exclusive). */
+  function sumRange(active, start, end) {
+    var a = start.getTime(), b = end.getTime(), sum = 0;
+    Object.keys(active || {}).forEach(function (k) {
+      var d = parseHour(k), sec = secondsOf(active[k]);
+      if (d && sec && d.getTime() >= a && d.getTime() < b) sum += sec;
+    });
+    return sum;
+  }
+
+  /* The anchor one step back (dir -1) or on (dir 1): hour view a day, day view 7 days, week view a week,
+     month view a month (the day kept, or the month's last day). Never past today; no anchor counts as today. */
+  function step(mode, anchor, dir, now) {
+    var a = startOfDay(anchor || now), today = startOfDay(now), out;
+    if (mode === 'month') {
+      var first = new Date(a.getFullYear(), a.getMonth() + dir, 1);
+      var last = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+      out = new Date(first.getFullYear(), first.getMonth(), Math.min(a.getDate(), last));
+    } else {
+      out = addDays(a, dir * (mode === 'hour' ? 1 : 7));
+    }
+    return out.getTime() > today.getTime() ? today : out;
+  }
+  /* True when Next can move: the chosen day, week or month is before the current one. */
+  function canNext(mode, anchor, now) {
+    if (!anchor) return false;
+    var a = startOfDay(anchor), t = startOfDay(now);
+    if (mode === 'week') return startOfWeek(a).getTime() < startOfWeek(t).getTime();
+    if (mode === 'month') return startOfMonth(a).getTime() < startOfMonth(t).getTime();
+    return a.getTime() < t.getTime();
+  }
+
   function secondsOf(v) { return typeof v === 'number' && isFinite(v) && v > 0 ? v : 0; }
 
-  /* Seconds of active play in each bucket: [{label, long, seconds}]. */
-  function series(active, mode, now) {
-    var bs = buckets(mode, now), first = bs[0].start.getTime(), last = bs[bs.length - 1].end.getTime();
+  /* Seconds of active play in each bucket: [{label, long, seconds, sel}]. */
+  function series(active, mode, now, anchor) {
+    var bs = buckets(mode, now, anchor), first = bs[0].start.getTime(), last = bs[bs.length - 1].end.getTime();
     var sums = bs.map(function () { return 0; });
     Object.keys(active || {}).forEach(function (k) {
       var d = parseHour(k), sec = secondsOf(active[k]);
@@ -87,7 +157,7 @@
         if (t >= bs[i].start.getTime() && t < bs[i].end.getTime()) { sums[i] += sec; break; }
       }
     });
-    return bs.map(function (b, i) { return { label: b.label, long: b.long, seconds: sums[i] }; });
+    return bs.map(function (b, i) { return { label: b.label, long: b.long, seconds: sums[i], sel: b.sel }; });
   }
 
   /* Seconds today, this week (from Monday) and in all. */
@@ -228,7 +298,8 @@
   function clear(remove) { KEYS.forEach(function (k) { try { remove(k); } catch (e) { /* blocked */ } }); }
 
   var api = { KEYS: KEYS, parseList: parseList, parseMap: parseMap, load: load, hourKey: hourKey, dayKey: dayKey,
-              parseHour: parseHour, startOfWeek: startOfWeek, buckets: buckets, series: series, totals: totals,
+              parseHour: parseHour, parseDate: parseDate, monthKey: monthKey, startOfWeek: startOfWeek, buckets: buckets,
+              series: series, period: period, sumRange: sumRange, step: step, canNext: canNext, totals: totals,
               activityTime: activityTime, splitKey: splitKey, groupName: groupName, namesFrom: namesFrom,
               topicName: topicName, gameName: gameName, diffName: diffName, groupAnswers: groupAnswers,
               doneText: doneText, doneScore: doneScore, doneList: doneList, fmtDuration: fmtDuration,
