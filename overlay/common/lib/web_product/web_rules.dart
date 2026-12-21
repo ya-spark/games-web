@@ -195,7 +195,7 @@ class _RulesGateState extends State<RulesGate> {
           BarButton(
             key: const Key('web.allGames'),
             color: BarColors.allGames,
-            onPressed: () => navigateTo('/'),
+            onPressed: () => navigateTo('/go/'),
             icon: Icons.apps,
             iconOnly: narrow,
             label: 'All games',
@@ -296,7 +296,7 @@ class _RulesGateState extends State<RulesGate> {
                     leading: Icon(Icons.home_rounded, color: scheme.primary),
                     title: const Text('Home'),
                     subtitle: const Text('All games'),
-                    onTap: () => navigateTo('/'),
+                    onTap: () => navigateTo('/go/'),
                   ),
                   const Divider(height: 8),
                   const SizedBox(height: 4),

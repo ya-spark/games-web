@@ -17,7 +17,7 @@ STAMP="$(mktemp)"   # private to this run, so another run or stop.sh cannot dele
 SNIPPET='<script>/*dev-reload*/(function(){var l;setInterval(function(){fetch("/__reload",{cache:"no-store"}).then(function(r){return r.text()}).then(function(t){if(l&&t!==l)location.reload();l=t}).catch(function(){})},1000)})();</script>'
 inject() {
   local f
-  for f in "$DIST_DIR/index.html" "${slugs[@]/#/$DIST_DIR/_b/}"; do
+  for f in "$DIST_DIR/index.html" "$DIST_DIR/go/index.html" "${slugs[@]/#/$DIST_DIR/_b/}"; do
     [ -d "$f" ] && f="$f/index.html"
     [ -f "$f" ] && ! grep -q 'dev-reload' "$f" && python3 -c 'import sys; p, t = sys.argv[1:]; s = open(p).read(); open(p, "w").write(s.replace("</head>", t + "</head>", 1))' "$f" "$SNIPPET"
   done

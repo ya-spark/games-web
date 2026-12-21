@@ -14,7 +14,8 @@ games.yaml lists BUILDS (internal ids y0, y7, y11, p1, p2); the public unit is t
 - `craft`: the year bands of the learning builds ({"slug": "y0", minYear, maxYear}); `builds`: every live build id.
 - `years`: for every year with free content, the topics in teaching order, merged over all learning builds.
 - routes.json (next to catalog.json): what the server needs: builds with bands, the legacy addresses, every game address
-  with its build list, ids that were renamed. sitemap.xml lists the landing page, /learn/ and the QUALIFIED games only (hidden games keep working by their address); robots.txt points to it.
+  with its build list, ids that were renamed. sitemap.xml lists /learn/ and the QUALIFIED games only (hidden games keep working by their address); robots.txt points to it
+  and disallows /go/ (the games list, noindex while the site is under development; the root is a noindex placeholder).
 - Qualification (game-factory `registry/qualification.yaml`, the pinned factory checkout next to games-web, or `--qualification`):
   every game card gets `state` = the game's overall state (`not_yet`, `testing` or `qualified`; the weakest over its question
   types). A catalog game that matches no factory game (by id or by QUAL_ALIASES) is `not_yet` and listed on stderr. The state
@@ -129,7 +130,7 @@ def year_topics(app_dirs, gc_dir=None):
 
 
 RESERVED = {"ads.txt", "robots.txt", "sitemap.xml", "catalog.json", "routes.json", "trail", "trail.html", "learn", "_site", "_b",
-            "index.html", "build-info.json", "favicon.ico", "games"}
+            "index.html", "build-info.json", "favicon.ico", "games", "go"}
 # Ids that were renamed (kept in step with renamedGameIds in overlay/common/lib/web_product/web_state_model.dart).
 RENAMED = {"equation_builder": "bridge_builder", "true_false": "judge_bot"}
 SITE = "https://activemindcraft.com"
@@ -297,14 +298,15 @@ def main():
         "legacy": legacy, "renamed": RENAMED, "games": routes,
     }
     (outp.parent / "routes.json").write_text(json.dumps(route_doc, indent=1) + "\n")
-    # Players see only qualified games (owner, 2026-12-19): the sitemap lists the landing page, /learn/ and qualified games only.
+    # Players see only qualified games (owner, 2026-12-19): the sitemap lists /learn/ and qualified games only. The root (an
+    # "under development" placeholder) and the games list /go/ are noindex and left out (owner, 2026-12-21).
     # A hidden game's build and address keep working; routes.json still has every game.
     listed = {c["slug"] for c in games if c["state"] == "qualified"}
-    urls = [a.site + "/"] + [f"{a.site}/{k}/" for k in sorted(routes, key=lambda k: (k != "learn", k)) if k == "learn" or k in listed]
+    urls = [f"{a.site}/{k}/" for k in sorted(routes, key=lambda k: (k != "learn", k)) if k == "learn" or k in listed]
     (outp.parent / "sitemap.xml").write_text(
         '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
         + "".join(f"  <url><loc>{u}</loc></url>\n" for u in urls) + "</urlset>\n")
-    (outp.parent / "robots.txt").write_text(f"User-agent: *\nAllow: /\n\nSitemap: {a.site}/sitemap.xml\n")
+    (outp.parent / "robots.txt").write_text(f"User-agent: *\nAllow: /\nDisallow: /go/\n\nSitemap: {a.site}/sitemap.xml\n")
     topics = sum(len(v) for v in out["years"].values())
     if unmatched:
         print(f"qualification: no factory game for {', '.join(unmatched)}: not_yet", file=sys.stderr)

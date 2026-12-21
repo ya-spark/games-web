@@ -97,12 +97,17 @@ def main():
         assert "/learn/" in sm and "scout" not in sm
         assert "/sudoku/" in sm and "/memory-match/" not in sm and "/shooter/" not in sm and "/block-puzzle/" not in sm, sm  # qualified only
         assert "memory-match" in routes["games"]  # a hidden game still has its route
-        assert "Sitemap: https://activemindcraft.com/sitemap.xml" in (root / "out/robots.txt").read_text()
+        assert "<loc>https://activemindcraft.com/</loc>" not in sm and "/go/" not in sm, sm  # placeholder root and games list: not listed
+        rb = (root / "out/robots.txt").read_text()
+        assert "Sitemap: https://activemindcraft.com/sitemap.xml" in rb and "Disallow: /go/" in rb, rb
     with tempfile.TemporaryDirectory() as t:
         r = run(Path(t), ["sudoku"], ["sudoku"], [])  # the same id in a puzzle and a learning build
         assert r.returncode != 0 and "two games get the address" in r.stderr, r.stderr
     with tempfile.TemporaryDirectory() as t:
         r = run(Path(t), ["learn"], [], [])
+        assert r.returncode != 0 and "reserved" in r.stderr, r.stderr
+    with tempfile.TemporaryDirectory() as t:
+        r = run(Path(t), ["go"], [], [])  # /go/ is the games list
         assert r.returncode != 0 and "reserved" in r.stderr, r.stderr
     print("test_make_catalog.py: all passed")
 
