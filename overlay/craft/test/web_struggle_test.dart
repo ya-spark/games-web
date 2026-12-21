@@ -212,4 +212,17 @@ void main() {
     expect(find.byIcon(Icons.priority_high), findsOneWidget);
     expect(DifficultyMarks.tricky, isNot(DifficultyMarks.done));
   });
+
+  testWidgets('a difficulty below a cleared harder one is greyed out (a dash, struck through), never amber', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(const MaterialApp(
+      home: Scaffold(body: DifficultyMarks(marks: [false, false, true], struggling: [true, false, false], covered: [true, true, false])),
+    ));
+    expect(find.byKey(const Key('web.mark.easy.covered')), findsOneWidget);
+    expect(find.byKey(const Key('web.mark.medium.covered')), findsOneWidget);
+    expect(find.byKey(const Key('web.mark.hard.done')), findsOneWidget);
+    expect(find.byIcon(Icons.priority_high), findsNothing);
+    expect(find.bySemanticsLabel(RegExp('Easy not needed')), findsOneWidget);
+    semantics.dispose();
+  });
 }

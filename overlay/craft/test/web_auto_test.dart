@@ -252,6 +252,63 @@ void main() {
     expect(find.textContaining('Beta activity'), findsWidgets);
   });
 
+  testWidgets('hard cleared in an activity: its easy and medium grey out, and Auto select does not send the player back to them', (tester) async {
+    var p = const AutoProgress();
+    for (var i = 0; i < 10; i++) {
+      p = p.answer('maths/7/alpha', Difficulty.hard, true);
+    }
+    await _pump(tester, _pool(), WebState(), seed: {'amc.auto': p.encode()});
+    await tester.tap(find.byKey(const Key('web.bar.topic')));
+    await tester.pumpAndSettle();
+    final alpha = find.byKey(const Key('web.marks.alpha'));
+    expect(find.descendant(of: alpha, matching: find.byKey(const Key('web.mark.easy.covered'))), findsOneWidget);
+    expect(find.descendant(of: alpha, matching: find.byKey(const Key('web.mark.medium.covered'))), findsOneWidget);
+    expect(find.descendant(of: alpha, matching: find.byKey(const Key('web.mark.hard.done'))), findsOneWidget);
+    final beta = find.byKey(const Key('web.marks.beta'));
+    expect(find.descendant(of: beta, matching: find.byKey(const Key('web.mark.easy.open'))), findsOneWidget);
+    // Auto select (difficulty Auto) starts at Beta easy, not Alpha easy
+    await tester.tap(find.byKey(const Key('web.topic.auto')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(tester.widget<Text>(find.byKey(const Key('web.auto.difficulty'))).data, 'easy');
+    expect(find.textContaining('Beta activity'), findsWidgets);
+  });
+
+  testWidgets('medium cleared: a hand-picked activity starts at hard, not easy', (tester) async {
+    var p = const AutoProgress();
+    for (var i = 0; i < 10; i++) {
+      p = p.answer('maths/7/alpha', Difficulty.medium, true);
+    }
+    await _pump(tester, _pool(), WebState(), seed: {'amc.auto': p.encode()});
+    await tester.tap(find.byKey(const Key('web.bar.topic')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('web.topic.alpha')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await _answer(tester, 3);
+    final a = AutoProgress.parse(memoryStorage['amc.auto']).of('maths/7/alpha');
+    expect(a.hard.answered, 3);
+    expect(a.easy.answered, 0);
+  });
+
+  testWidgets('a fixed difficulty is honoured where the game has too few questions to count it: no easy questions', (tester) async {
+    // Beta has only 5 hard questions (fewer than 20): hard is not counted there, but the round still plays hard.
+    final open = [
+      for (final p in _pool())
+        if (!(p.topic == 'beta' && p.item.difficulty == 3)) p,
+      for (var i = 0; i < 5; i++) _item('beta3.$i', 'beta', 3),
+    ];
+    await _pump(tester, open, WebState(), seed: {'amc.difficulty': 'hard'});
+    await tester.tap(find.byKey(const Key('web.bar.topic')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('web.topic.beta')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.textContaining('Question beta3.'), findsWidgets);
+    expect(find.textContaining('Question beta1.'), findsNothing);
+    expect(find.textContaining('Question beta2.'), findsNothing);
+  });
+
   testWidgets('the difficulty selector is in the phone menu drawer with Game, Year and Activity', (tester) async {
     await _pump(tester, _pool(), WebState(), size: const Size(390, 844));
     await tester.tap(find.byKey(const Key('web.menu.button')));

@@ -234,6 +234,7 @@ class TopicButton extends StatelessWidget {
     this.autoNote,
     this.marks = const {},
     this.struggling = const {},
+    this.covered = const {},
     this.iconOnly = false,
   });
   final List<TopicRef> topics;
@@ -243,6 +244,9 @@ class TopicButton extends StatelessWidget {
 
   /// Per topic key: easy, medium, hard marked struggling (amber, retried later in Auto select).
   final Map<String, List<bool>> struggling;
+
+  /// Per topic key: easy, medium, hard no longer needed because a harder one is cleared (grey).
+  final Map<String, List<bool>> covered;
   final WebState state;
   final TopicRef? current;
   final ValueChanged<TopicRef> onOpen;
@@ -302,6 +306,7 @@ class TopicButton extends StatelessWidget {
                     autoNote: autoNote,
                     marks: marks,
                     struggling: struggling,
+                    covered: covered,
                     onClose: () => Navigator.of(ctx).pop(),
                   ),
                 ),
@@ -338,10 +343,12 @@ class TopicSheet extends StatelessWidget {
     this.autoNote,
     this.marks = const {},
     this.struggling = const {},
+    this.covered = const {},
     this.onClose,
   });
   final Map<String, List<bool>> marks;
   final Map<String, List<bool>> struggling;
+  final Map<String, List<bool>> covered;
   final List<TopicRef> topics;
   final WebState state;
   final TopicRef? current;
@@ -493,7 +500,7 @@ class TopicSheet extends StatelessWidget {
                   : status == TopicStatus.practising
                       ? 'Practising'
                       : 'New'),
-          DifficultyMarks(key: Key('web.marks.${t.id}'), compact: true, marks: marks[t.key] ?? const [false, false, false], struggling: struggling[t.key] ?? const []),
+          DifficultyMarks(key: Key('web.marks.${t.id}'), compact: true, marks: marks[t.key] ?? const [false, false, false], struggling: struggling[t.key] ?? const [], covered: covered[t.key] ?? const []),
         ],
       ),
       trailing: Row(
@@ -599,10 +606,14 @@ String currentWebSlug() {
 }
 
 /// The three marks of an activity: easy, medium, hard. A difficulty that is completed turns GREEN (with a tick, so colour is
-/// never the only cue); the others are outlined. [active] outlines the one being played.
+/// never the only cue); the others are outlined. [active] outlines the one being played. A difficulty below a cleared
+/// harder one is GREYED OUT (owner, 21 Dec 2026: "it is not needed anymore"): faded, with a dash instead of the letter.
 class DifficultyMarks extends StatelessWidget {
-  const DifficultyMarks({super.key, required this.marks, this.struggling = const [], this.active, this.compact = false});
+  const DifficultyMarks({super.key, required this.marks, this.struggling = const [], this.covered = const [], this.active, this.compact = false});
   final List<bool> marks;
+
+  /// Per difficulty: not completed, but a harder difficulty of the activity is, so it is no longer needed (grey).
+  final List<bool> covered;
 
   /// Per difficulty: the game moved on after real effort and will come back to it (owner, 19 Dec 2026). Shown AMBER with
   /// an exclamation mark, never green, so it cannot be mistaken for a completed difficulty.
@@ -620,9 +631,12 @@ class DifficultyMarks extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final done = [for (var i = 0; i < 3; i++) i < marks.length && marks[i]];
-    final hard = [for (var i = 0; i < 3; i++) !done[i] && i < struggling.length && struggling[i]];
+    final skip = [for (var i = 0; i < 3; i++) !done[i] && i < covered.length && covered[i]];
+    final hard = [for (var i = 0; i < 3; i++) !done[i] && !skip[i] && i < struggling.length && struggling[i]];
+    final grey = scheme.onSurface.withValues(alpha: 0.32);
+    String state(int i) => done[i] ? 'done' : skip[i] ? 'covered' : hard[i] ? 'struggling' : 'open';
     return Semantics(
-      label: 'Difficulties: ${[for (var i = 0; i < 3; i++) '${_names[i]} ${done[i] ? 'done' : hard[i] ? 'tricky, to come back to' : 'not done'}'].join(', ')}',
+      label: 'Difficulties: ${[for (var i = 0; i < 3; i++) '${_names[i]} ${done[i] ? 'done' : skip[i] ? 'not needed' : hard[i] ? 'tricky, to come back to' : 'not done'}'].join(', ')}',
       excludeSemantics: true,
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -630,7 +644,7 @@ class DifficultyMarks extends StatelessWidget {
           for (var i = 0; i < 3; i++)
             if (compact)
               Container(
-                key: Key('web.mark.${_names[i].toLowerCase()}.${done[i] ? 'done' : hard[i] ? 'struggling' : 'open'}'),
+                key: Key('web.mark.${_names[i].toLowerCase()}.${state(i)}'),
                 width: 20,
                 height: 20,
                 margin: const EdgeInsets.only(right: 3),
@@ -638,24 +652,26 @@ class DifficultyMarks extends StatelessWidget {
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: done[i] ? DifficultyMarks.done : hard[i] ? DifficultyMarks.tricky : Colors.transparent,
-                  border: Border.all(color: done[i] ? DifficultyMarks.done : hard[i] ? DifficultyMarks.tricky : scheme.outline),
+                  border: Border.all(color: done[i] ? DifficultyMarks.done : hard[i] ? DifficultyMarks.tricky : skip[i] ? grey : scheme.outline),
                 ),
                 child: done[i]
                     ? const Icon(Icons.check, size: 13, color: Colors.white)
                     : hard[i]
                         ? const Icon(Icons.priority_high, size: 13, color: Colors.white)
-                        : Text(_names[i][0], style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: scheme.onSurfaceVariant)),
+                        : skip[i]
+                            ? Icon(Icons.remove, size: 13, color: grey)
+                            : Text(_names[i][0], style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: scheme.onSurfaceVariant)),
               )
             else
             Container(
-              key: Key('web.mark.${_names[i].toLowerCase()}.${done[i] ? 'done' : hard[i] ? 'struggling' : 'open'}'),
+              key: Key('web.mark.${_names[i].toLowerCase()}.${state(i)}'),
               margin: const EdgeInsets.only(right: 4),
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
               decoration: ShapeDecoration(
                 color: done[i] ? DifficultyMarks.done : hard[i] ? DifficultyMarks.tricky : Colors.transparent,
                 shape: StadiumBorder(
                   side: BorderSide(
-                    color: done[i] ? DifficultyMarks.done : hard[i] ? DifficultyMarks.tricky : scheme.outline,
+                    color: done[i] ? DifficultyMarks.done : hard[i] ? DifficultyMarks.tricky : skip[i] ? grey : scheme.outline,
                     width: active != null && active!.index == i ? 2.2 : 1,
                   ),
                 ),
@@ -670,7 +686,9 @@ class DifficultyMarks extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 11.5,
                       fontWeight: FontWeight.w700,
-                      color: done[i] || hard[i] ? Colors.white : scheme.onSurfaceVariant,
+                      color: done[i] || hard[i] ? Colors.white : skip[i] ? grey : scheme.onSurfaceVariant,
+                      decoration: skip[i] ? TextDecoration.lineThrough : null,
+                      decorationColor: grey,
                     ),
                   ),
                 ],

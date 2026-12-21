@@ -734,7 +734,7 @@ class _CraftShellState extends State<CraftShell> {
       // proved nothing is left to gain there (Auto select only opens a difficulty after the one below is passed), so it
       // is skipped; when none is left the ladder goes straight to its last step.
       Difficulty? to = a.to;
-      while (to != null && !((offer?.offers(to) ?? false) && !_autoProgress.of(step.activityKey).of(to).complete)) {
+      while (to != null && !((offer?.offers(to) ?? false) && !_autoProgress.of(step.activityKey).settled(to))) {
         to = to.index > 0 ? Difficulty.values[to.index - 1] : null;
       }
       if (to != null) {
@@ -900,8 +900,12 @@ class _CraftShellState extends State<CraftShell> {
   /// difficulty, the same in every game).
   List<bool> _marksOf(String key) => [for (final d in Difficulty.values) _autoProgress.of(key).of(d).complete];
 
-  /// Easy, medium, hard of a topic marked struggling (amber, not green; retried later in Auto select).
-  List<bool> _struggleOf(String key) => [for (final d in Difficulty.values) _autoProgress.of(key).of(d).struggling];
+  /// Easy, medium, hard of a topic marked struggling (amber, not green; retried later in Auto select). One that a cleared
+  /// harder difficulty made unneeded is not "to come back to" any more: it shows grey instead.
+  List<bool> _struggleOf(String key) => [for (final d in Difficulty.values) _autoProgress.of(key).of(d).struggling && !_autoProgress.of(key).covered(d)];
+
+  /// Easy, medium, hard of a topic no longer needed because a harder one is cleared (greyed out; owner, 21 Dec 2026).
+  List<bool> _coveredOf(String key) => [for (final d in Difficulty.values) _autoProgress.of(key).covered(d)];
 
   /// The games (Learn first, then the catalog order) that can run [t] at the difficulty in force, other than [game].
   List<MiniGame> _alsoPlays(TopicRef t, MiniGame game) {
@@ -935,7 +939,7 @@ class _CraftShellState extends State<CraftShell> {
       padding: const EdgeInsets.symmetric(horizontal: 8),
       child: Row(
         children: [
-          DifficultyMarks(key: const Key('web.topicStrip.marks'), marks: marks, struggling: _struggleOf(t.key), active: r.step?.difficulty),
+          DifficultyMarks(key: const Key('web.topicStrip.marks'), marks: marks, struggling: _struggleOf(t.key), covered: _coveredOf(t.key), active: r.step?.difficulty),
           if (others.isNotEmpty) ...[
             const SizedBox(width: 10),
             Expanded(
@@ -1074,8 +1078,10 @@ class _CraftShellState extends State<CraftShell> {
       final d = offer == null ? null : (difficulty ?? AutoSelect.currentDifficulty(offer, _autoProgress.of(tKey), fixed: _mode.fixed));
       if (d != null) step = AutoStep(tKey, d);
     }
-    var session = _session(game, subject, year, t?.id, count: count, difficulty: step?.difficulty);
-    if (session == null && step != null) {
+    // A difficulty fixed in the selector is honoured even where this game has too few questions to count it (fewer
+    // than 20): the round plays that difficulty's questions (not counted) rather than a mixed round that starts easy.
+    var session = _session(game, subject, year, t?.id, count: count, difficulty: step?.difficulty ?? (tKey != null ? _mode.fixed : null));
+    if (session == null && (step != null || (tKey != null && _mode.fixed != null))) {
       step = null;
       session = _session(game, subject, year, t?.id, count: count);
     }
@@ -1288,6 +1294,7 @@ class _CraftShellState extends State<CraftShell> {
           autoNote: _autoNote(),
           marks: {for (final t in topics) t.key: _marksOf(t.key)},
           struggling: {for (final t in topics) t.key: _struggleOf(t.key)},
+          covered: {for (final t in topics) t.key: _coveredOf(t.key)},
         ),
       DifficultyButton(mode: _mode, onPick: _setMode),
       if (cur != null && _gameId == _quiz && _lessons[cur.key] != null)
