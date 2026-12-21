@@ -365,27 +365,32 @@ void main() {
     expect(state.statusOf('maths/4/gamma'), TopicStatus.practising);
   });
 
-  testWidgets('topic sheet lists the topics; Undo moves a known topic back to practising', (tester) async {
-    final state = WebState()..setStatus('maths/3/beta', TopicStatus.known);
+  testWidgets('topic sheet lists the topics; Undo moves a skipped topic back to practising; a completed one has no tick', (tester) async {
+    final state = WebState()
+      ..setStatus('maths/3/beta', TopicStatus.skipped)
+      ..setStatus('maths/3/alpha', TopicStatus.known);
     await _pump(tester, state, year: 3);
     await tester.tap(find.byKey(const Key('web.bar.topic')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('web.topic.alpha')), findsOneWidget);
     expect(find.byKey(const Key('web.topic.beta')), findsOneWidget);
+    expect(find.text('Skipped'), findsOneWidget);
+    expect(find.text('Completed'), findsOneWidget);
+    expect(find.byKey(const Key('web.known.alpha')), findsNothing);
     await tester.tap(find.byKey(const Key('web.known.beta')));
     await tester.pumpAndSettle();
     expect(state.statusOf('maths/3/beta'), TopicStatus.practising);
   });
 
-  testWidgets('I know this opens the check before anything is marked known', (tester) async {
+  testWidgets('I know this is a plain tick: skipped at once, no questions, never known', (tester) async {
     final state = WebState();
     await _pump(tester, state, year: 3);
     await tester.ensureVisible(find.byKey(const Key('web.bar.known'))); // the bar scrolls sideways when it is full
     await tester.pump();
     await tester.tap(find.byKey(const Key('web.bar.known')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('web.prove.intro')), findsOneWidget);
-    expect(state.statusOf('maths/3/alpha'), TopicStatus.practising);
+    expect(find.byKey(const Key('web.prove.intro')), findsNothing);
+    expect(state.statusOf('maths/3/alpha'), TopicStatus.skipped);
   });
 
   testWidgets('a game with no questions for the topic proposes other games, not the Quick quiz', (tester) async {

@@ -507,7 +507,6 @@ const _badgeIcons = <String, IconData>{
   'ten_stars': Icons.workspace_premium_rounded,
   'full_topic': Icons.menu_book_rounded,
   'year_done': Icons.emoji_events_rounded,
-  'proved': Icons.verified_rounded,
 };
 
 class _BadgesCard extends StatelessWidget {

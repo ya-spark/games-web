@@ -19,6 +19,9 @@ class BarColors {
   static const topic = Color(0xFF00897B);
   static const difficulty = Color(0xFF3949AB);
   static const known = Color(0xFF2E7D32);
+
+  /// "I know this" (Skipped): grey-blue, never green (owner, 21 Dec 2026).
+  static const skipped = Color(0xFF607D9B);
   static const learn = Color(0xFFEF6C00);
   static const rules = Color(0xFFC2185B);
 }
@@ -224,7 +227,7 @@ class GameMenuButton extends StatelessWidget {
 }
 
 /// Activity button: opens a dialog with "Auto select" first and then the year's activities and their state. Tapping
-/// one opens it; the check button starts the "prove it" check (or undoes `known`). The dialog is a bounded, centred card
+/// one opens it; "I know this" marks it skipped (or undoes that); a mastered one shows Completed. The dialog is a bounded, centred card
 /// (all four edges on screen, its list scrolls inside it) so nothing is cut at the bottom of a window or a phone.
 class TopicButton extends StatelessWidget {
   const TopicButton({
@@ -483,19 +486,21 @@ class TopicSheet extends StatelessWidget {
   Widget _row(BuildContext context, TopicRef t, int i) {
     final status = state.statusOf(t.key);
     final known = status == TopicStatus.known;
+    final skipped = status == TopicStatus.skipped;
     return ListTile(
       key: Key('web.topic.${t.id}'),
       selected: t.key == current?.key,
       leading: TopicArt.has(t.id)
           ? Stack(clipBehavior: Clip.none, children: [
               TopicArt(t.id, size: 36),
-              if (known) const Positioned(right: -4, bottom: -4, child: Icon(Icons.check_circle, size: 16, color: Color(0xFF2E7D32))),
+              if (known) const Positioned(right: -4, bottom: -4, child: Icon(Icons.check_circle, size: 16, color: BarColors.known)),
+              if (skipped) const Positioned(right: -4, bottom: -4, child: Icon(Icons.task_alt, size: 16, color: BarColors.skipped)),
             ])
-          : Icon(known
-              ? Icons.check_circle
-              : status == TopicStatus.practising
-                  ? Icons.timelapse
-                  : Icons.radio_button_unchecked),
+          : known
+              ? const Icon(Icons.check_circle, color: BarColors.known)
+              : skipped
+                  ? const Icon(Icons.task_alt, color: BarColors.skipped)
+                  : Icon(status == TopicStatus.practising ? Icons.timelapse : Icons.radio_button_unchecked),
       title: Text(t.title),
       subtitle: Wrap(
         crossAxisAlignment: WrapCrossAlignment.center,
@@ -503,8 +508,10 @@ class TopicSheet extends StatelessWidget {
         runSpacing: 2,
         children: [
           Text(known
-              ? 'You know this'
-              : (struggling[t.key] ?? const []).contains(true)
+              ? 'Completed'
+              : skipped
+                  ? 'Skipped'
+                  : (struggling[t.key] ?? const []).contains(true)
                   ? 'Come back to this'
                   : status == TopicStatus.practising
                       ? 'Practising'
@@ -524,11 +531,12 @@ class TopicSheet extends StatelessWidget {
                   ? Badge(smallSize: 9, child: const Icon(Icons.auto_stories_outlined))
                   : const Icon(Icons.auto_stories_outlined),
             ),
-          TextButton(
-            key: Key('web.known.${t.id}'),
-            onPressed: () => onToggleKnown(t),
-            child: Text(known ? 'Undo' : 'I know this'),
-          ),
+          if (!known)
+            TextButton(
+              key: Key('web.known.${t.id}'),
+              onPressed: () => onToggleKnown(t),
+              child: Text(skipped ? 'Undo' : 'I know this'),
+            ),
         ],
       ),
       onTap: () => onOpen(t),

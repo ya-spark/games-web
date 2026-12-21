@@ -72,7 +72,7 @@ assert.deepStrictEqual(g[1].activities[0].answers.map(function (a) { return a.i;
 
 // completions
 assert.strictEqual(R.doneText({ e: 'difficulty', d: 2, k: 'maths/7/ratios' }, names), 'Passed medium in Ratios and rates');
-assert.strictEqual(R.doneText({ e: 'known', k: 'maths/7/ratios' }, names), 'Ratios and rates marked as known');
+assert.strictEqual(R.doneText({ e: 'known', k: 'maths/7/ratios' }, names), 'Ratios and rates completed (all difficulties passed)');
 assert.strictEqual(R.doneText({ e: 'check', ok: 0, k: 'maths/7/ratios' }, names), '"I know this" check on Ratios and rates: not yet');
 assert.strictEqual(R.doneText({ e: 'round', d: 1, k: null }, names), 'Round finished: Mixed topics (easy)');
 assert.strictEqual(R.doneScore({ n: 8, of: 10, s: 120, st: 2 }), '8 of 10 right, score 120, 2 stars');

@@ -27,6 +27,9 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
   .legend span { display: inline-block; width: 14px; height: 14px; border-radius: 50%; margin-right: 6px; vertical-align: -2px; border: 2px solid var(--dim); }
   .legend .k { background: var(--glow); border-color: var(--glow); box-shadow: 0 0 8px var(--glow); }
   .legend .p { background: linear-gradient(90deg, var(--half) 50%, transparent 50%); border-color: var(--half); }
+  .legend .s { border-color: #8FA4BE; background: rgba(143, 164, 190, .35); }
+  .star.skipped .dot { background: rgba(143, 164, 190, .35); border-color: #8FA4BE; }
+  .gl .body li.skipped i { color: #8FA4BE; }
   /* One night-sky card per subject; its stars sit in teaching order on a grid of rows, joined by a faint thread,
      so every label has its own room however many topics the year has (owner, 2026-12-21). */
   .skies { display: grid; gap: 14px; }
@@ -76,7 +79,7 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
   <p class="sr" id="status" role="status" aria-live="polite"></p>
   <p class="sum" id="sum">Loading your stars...</p>
   <ul class="legend" aria-hidden="true">
-    <li><span></span>New</li><li><span class="p"></span>Practising</li><li><span class="k"></span>Known</li>
+    <li><span></span>New</li><li><span class="p"></span>Practising</li><li><span class="k"></span>Completed</li><li><span class="s"></span>Skipped</li>
   </ul>
   <div class="skies" id="sky" role="group" aria-label="Constellation of topics"></div>
   <p class="note">Stars are saved only in this browser. If you clear your browser data, they start again.</p>
@@ -124,14 +127,14 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
       $('sum').textContent = typeof y !== 'number' ? 'Choose a year to see your stars.' : 'No topics for this year yet.';
       return;
     }
-    var known = 0, prac = 0, slug = slugFor(y);
+    var known = 0, prac = 0, skip = 0, slug = slugFor(y);
     groups(list).forEach(function (gr) {
       var sec = el('section', 'sky'), h = el('h2', null, subjectName(gr.subject)), lit = 0;
       var ol = el('ol', 'stars');
       gr.list.forEach(function (t) {
         var s = P.statusOf(st, t.key);
-        if (s === 'known') { known++; lit++; } else if (s === 'practising') prac++;
-        var name = t.title || t.name || t.topic, label = name + ', ' + yearName(y) + ', ' + (s === 'fresh' ? 'new' : s);
+        if (s === 'known') { known++; lit++; } else if (s === 'practising') prac++; else if (s === 'skipped') skip++;
+        var name = t.title || t.name || t.topic, label = name + ', ' + yearName(y) + ', ' + (s === 'fresh' ? 'new' : s === 'known' ? 'completed' : s);
         var li = el('li', 'star ' + s), a = el('a');
         a.href = slug ? '/learn/#/learn/' + t.subject + '/' + y + '/' + t.topic : '/go/';
         a.setAttribute('aria-label', label); a.title = label;
@@ -143,11 +146,11 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
       sec.setAttribute('aria-label', subjectName(gr.subject) + ' stars');
       sec.appendChild(h); sec.appendChild(ol); sky.appendChild(sec);
     });
-    var msg = yearName(y) + ': ' + known + ' of ' + list.length + ' stars lit' + (prac ? ', ' + prac + ' practising' : '') + '.';
+    var msg = yearName(y) + ': ' + known + ' of ' + list.length + ' stars lit' + (prac ? ', ' + prac + ' practising' : '') + (skip ? ', ' + skip + ' skipped' : '') + '.';
     $('sum').textContent = msg; $('status').textContent = msg;
   }
 
-  var SYM = { known: '\u2605', practising: '\u25D0', fresh: '\u2606' };
+  var SYM = { known: '\u2605', practising: '\u25D0', skipped: '\u2713', fresh: '\u2606' };
   function gameTopicsOf(g, y) {
     var all = topicsOf(y), p = g.playable;
     if (g.kind === 'craft' && p && typeof p === 'object') {
@@ -179,9 +182,9 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
       r.list.forEach(function (t) {
         var s = P.statusOf(st, t.key), it = document.createElement('li'); it.className = s;
         var ic = document.createElement('i'); ic.textContent = SYM[s] || SYM.fresh; ic.setAttribute('aria-hidden', 'true');
-        var tx = document.createElement('span'); tx.textContent = (t.title || t.name || t.topic) + (s === 'known' ? ' (known)' : s === 'practising' ? ' (practising)' : '');
+        var tx = document.createElement('span'); tx.textContent = (t.title || t.name || t.topic) + (s === 'known' ? ' (completed)' : s === 'practising' ? ' (practising)' : s === 'skipped' ? ' (skipped)' : '');
         it.appendChild(ic); it.appendChild(tx); tl.appendChild(it);
-        if (!next && s !== 'known') next = t;
+        if (!next && s !== 'known' && s !== 'skipped') next = t;
       });
       body.appendChild(tl);
       var a = document.createElement('a'); a.className = 'play';

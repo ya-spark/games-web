@@ -127,14 +127,23 @@ void main() {
     expect(nextTopic(topics, 'maths/3/a', s), isNull);
   });
 
-  test('position text and prove-it rule', () {
+  test('position text', () {
     expect(topicPosition(topics, 'maths/3/b'), 'Topic 2 of 3');
     expect(topicPosition(topics, 'nope'), isNull);
-    expect(provedIt(4, 5), isTrue);
-    expect(provedIt(5, 5), isTrue);
-    expect(provedIt(3, 5), isFalse);
-    expect(provedIt(2, 3), isTrue);
-    expect(provedIt(1, 3), isFalse);
-    expect(provedIt(1, 1), isFalse);
+  });
+
+  test('skipped ("I know this") is saved, never lit, and passed over like a known topic', () {
+    final s = WebState()..setStatus('maths/3/a', TopicStatus.skipped);
+    final back = WebState.parse(s.encode());
+    expect(back.statusOf('maths/3/a'), TopicStatus.skipped);
+    expect(back.isDone('maths/3/a'), isTrue);
+    expect(back.isDone('maths/3/b'), isFalse);
+    expect(defaultTopic(topics, back)!.id, 'b');
+    expect(nextTopic(topics, 'maths/3/b', back)!.id, 'c');
+    back.played('quick_quiz', 'maths/3/a');
+    expect(back.statusOf('maths/3/a'), TopicStatus.skipped, reason: 'opening it does not untick it');
+    back.setStatus('maths/3/b', TopicStatus.known);
+    back.setStatus('english/3/c', TopicStatus.skipped);
+    expect(allKnown(topics, back), isTrue);
   });
 }

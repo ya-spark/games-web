@@ -19,7 +19,10 @@ const Map<String, String> renamedGameIds = {
   'true_false': 'judge_bot',
 };
 
-enum TopicStatus { fresh, practising, known }
+/// fresh: never opened; practising: opened in a game; known: mastered, the star is lit (every difficulty the game offers
+/// passed, 8 of the last 10 each: [activityMastered]); skipped: the student ticked "I know this" (a plain tick, no
+/// questions, no star, no achievement; Auto select leaves it out until it is unticked). Owner, 21 Dec 2026.
+enum TopicStatus { fresh, practising, known, skipped }
 
 String topicKey(String subject, int year, String topic) => '$subject/$year/$topic';
 
@@ -86,6 +89,7 @@ class WebState {
         t.forEach((k, v) {
           if (k is String && v == 'known') s.topics[k] = TopicStatus.known;
           if (k is String && v == 'practising') s.topics[k] = TopicStatus.practising;
+          if (k is String && v == 'skipped') s.topics[k] = TopicStatus.skipped;
         });
       }
       final b = j['byGame'];
@@ -140,6 +144,9 @@ class WebState {
 
   TopicStatus statusOf(String key) => topics[key] ?? TopicStatus.fresh;
 
+  /// Nothing left to do here for now: known (mastered) or skipped ("I know this").
+  bool isDone(String key) => statusOf(key) == TopicStatus.known || statusOf(key) == TopicStatus.skipped;
+
   void setStatus(String key, TopicStatus status) {
     if (status == TopicStatus.fresh) {
       topics.remove(key);
@@ -148,7 +155,7 @@ class WebState {
     }
   }
 
-  /// Records that [topic] was opened in [game]: it becomes `practising` unless it is already `known`.
+  /// Records that [topic] was opened in [game]: a fresh topic becomes `practising` (known and skipped stay as they are).
   void played(String game, String topic) {
     lastGame = game;
     lastTopic = topic;
@@ -158,36 +165,32 @@ class WebState {
 }
 
 /// The topic to open when none is asked for: the one this game was last played with if it is still listed and not
-/// known, else the first topic that is not known. Null when every topic is known (or there are none).
+/// known or skipped, else the first such topic. Null when every topic is known or skipped (or there are none).
 TopicRef? defaultTopic(List<TopicRef> ordered, WebState s, {String? game}) {
   final byKey = {for (final t in ordered) t.key: t};
   final mine = game == null ? null : byKey[s.byGame[game]];
-  if (mine != null && s.statusOf(mine.key) != TopicStatus.known) return mine;
+  if (mine != null && !s.isDone(mine.key)) return mine;
   for (final t in ordered) {
-    if (s.statusOf(t.key) != TopicStatus.known) return t;
+    if (!s.isDone(t.key)) return t;
   }
   return null;
 }
 
-/// The next topic after [key] that is not known, or null when there is none after it (it wraps to the start).
+/// The next topic after [key] that is not known or skipped, or null when there is none after it (it wraps to the start).
 TopicRef? nextTopic(List<TopicRef> ordered, String key, WebState s) {
   final i = ordered.indexWhere((t) => t.key == key);
   for (var n = 1; n <= ordered.length; n++) {
     final t = ordered[(i + n) % ordered.length];
-    if (t.key != key && s.statusOf(t.key) != TopicStatus.known) return t;
+    if (t.key != key && !s.isDone(t.key)) return t;
   }
   return null;
 }
 
-bool allKnown(List<TopicRef> ordered, WebState s) =>
-    ordered.isNotEmpty && ordered.every((t) => s.statusOf(t.key) == TopicStatus.known);
+/// Every topic is known or skipped: nothing left to open.
+bool allKnown(List<TopicRef> ordered, WebState s) => ordered.isNotEmpty && ordered.every((t) => s.isDone(t.key));
 
 /// "Topic 3 of 12": the 1-based position of [key] in [ordered], or null if it is not listed.
 String? topicPosition(List<TopicRef> ordered, String? key) {
   final i = ordered.indexWhere((t) => t.key == key);
   return i < 0 ? null : 'Topic ${i + 1} of ${ordered.length}';
 }
-
-/// The prove-it check: [correct] answers out of [asked]. Passes with all but one right (4 of 5), and needs a round of
-/// at least 3 questions (a topic with fewer cannot be proved, the caller marks it known directly).
-bool provedIt(int correct, int asked) => asked >= 3 && correct >= asked - 1;

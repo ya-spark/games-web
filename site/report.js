@@ -183,7 +183,7 @@
     var d = diffName(rec.d), topic = topicName(names, rec.k);
     switch (rec.e) {
       case 'difficulty': return 'Passed ' + (d || 'a difficulty') + ' in ' + topic;
-      case 'known': return topic + ' marked as known';
+      case 'known': return topic + ' completed (all difficulties passed)';
       case 'check': return '"I know this" check on ' + topic + ': ' + (rec.ok === 1 ? 'passed' : 'not yet');
       case 'round': return 'Round finished: ' + topic + (d ? ' (' + d + ')' : '');
       default: return topic;

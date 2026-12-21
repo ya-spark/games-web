@@ -1,6 +1,6 @@
 /* The side panel of the list pages (W7): the same "All games" block as the game pages (web_shell_layout.dart): stars lit,
    topics started, coins (only when `amc.coins` exists), the six derived achievements and links to My stars and the Report. No year and no
-   topic names. Reads what is already saved (amc.state, amc.coins, amc.proved); writes nothing. Plain script: window.AMCPanel,
+   topic names. Reads what is already saved (amc.state, amc.coins); writes nothing. Plain script: window.AMCPanel,
    and module.exports for the node test. Keep the numbers in step with overlay/common/lib/web_product/web_progress_view.dart. */
 (function (root) {
   'use strict';
@@ -27,7 +27,7 @@
     var stars = known.length;
     var ach = [
       ['First star', stars >= 1], ['Five stars', stars >= 5], ['Ten stars', stars >= 10],
-      ['A full topic', full], ['A year done', yearDone], ['Proved it', get('amc.proved') === '1']
+      ['A full topic', full], ['A year done', yearDone]
     ].map(function (a) { return { label: a[0], earned: a[1] }; });
     return { stars: stars, started: started, coins: parseCoins(get('amc.coins')), achievements: ach,
              earned: ach.filter(function (a) { return a.earned; }).length };

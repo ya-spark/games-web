@@ -1,6 +1,6 @@
 /* Progress saved on this device (W6). ONE JSON blob in localStorage key 'amc.state', the same schema the Flutter
    side reads and writes (overlay/common/lib/web_product/web_state_model.dart). Keep the two in step:
-   {"v":1,"year":3,"topics":{"maths/3/money":"known"|"practising"},"last":{"game":"..","topic":".."},"byGame":{"<game id>":"<topic key>"},
+   {"v":1,"year":3,"topics":{"maths/3/money":"known"|"practising"|"skipped"},"last":{"game":"..","topic":".."},"byGame":{"<game id>":"<topic key>"},
    "lessons":{"<topic key>":{"v":<version read to the end>,"s":true when skipped,"l":<last section>}}}
    Plain script: exposes window.AMCProgress, and module.exports when `module` exists (node tests). No dependencies. */
 (function (root) {
@@ -22,7 +22,7 @@
     if (isObj(j.topics)) {
       Object.keys(j.topics).forEach(function (k) {
         var v = j.topics[k];
-        if (v === 'known' || v === 'practising') s.topics[k] = v;
+        if (v === 'known' || v === 'practising' || v === 'skipped') s.topics[k] = v;
       });
     }
     if (isObj(j.byGame)) {
@@ -53,7 +53,7 @@
     out.topics = {};
     Object.keys(s.topics || {}).forEach(function (k) {
       var v = s.topics[k];
-      if (v === 'known' || v === 'practising') out.topics[k] = v;
+      if (v === 'known' || v === 'practising' || v === 'skipped') out.topics[k] = v;
     });
     if (isObj(s.last) && (typeof s.last.game === 'string' || typeof s.last.topic === 'string')) {
       out.last = {};
@@ -97,8 +97,10 @@
   }
   function statusOf(state, key) {
     var v = state && state.topics ? state.topics[key] : null;
-    return v === 'known' || v === 'practising' ? v : 'fresh';
+    return v === 'known' || v === 'practising' || v === 'skipped' ? v : 'fresh';
   }
+  /* Nothing left to do: known (mastered, the star is lit) or skipped ("I know this"; owner, 21 Dec 2026). */
+  function isDone(state, key) { var s = statusOf(state, key); return s === 'known' || s === 'skipped'; }
   function keyOf(t) { return typeof t === 'string' ? t : (t && t.key) || ''; }
 
   /* gameIds may be one id or a list of ids to try in order (for example the plain id, then slug/id). */
@@ -109,16 +111,16 @@
       var mine = state && state.byGame ? state.byGame[ids[i]] : null;
       if (typeof mine !== 'string') continue;
       for (var j = 0; j < list.length; j++) {
-        if (keyOf(list[j]) === mine) { if (statusOf(state, mine) !== 'known') return list[j]; break; }
+        if (keyOf(list[j]) === mine) { if (!isDone(state, mine)) return list[j]; break; }
       }
     }
-    for (var k = 0; k < list.length; k++) if (statusOf(state, keyOf(list[k])) !== 'known') return list[k];
+    for (var k = 0; k < list.length; k++) if (!isDone(state, keyOf(list[k]))) return list[k];
     return null;
   }
   function allKnown(topicsOfYear, state) {
     var list = Array.isArray(topicsOfYear) ? topicsOfYear : [];
     if (!list.length) return false;
-    return list.every(function (t) { return statusOf(state, keyOf(t)) === 'known'; });
+    return list.every(function (t) { return isDone(state, keyOf(t)); });
   }
   /* 'Topic 3 of 12', or '' when the key is not in the list. */
   function position(topicsOfYear, key) {
@@ -129,7 +131,7 @@
 
   var api = {
     KEY: KEY, empty: empty, parse: parse, encode: encode, load: load, save: save, setYear: setYear,
-    statusOf: statusOf, defaultTopic: defaultTopic, allKnown: allKnown, position: position, validYear: validYear
+    statusOf: statusOf, isDone: isDone, defaultTopic: defaultTopic, allKnown: allKnown, position: position, validYear: validYear
   };
   root.AMCProgress = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

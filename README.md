@@ -94,6 +94,7 @@ packs and topics of the other Craft apps into the temporary copy of the app (not
 never changed). A game with too few questions for a topic says so and proposes the games that can run it (never the Quick quiz). Below the games it adds "This game plays these topics": the same year's topics this game can run (its own `canPlay` check per topic over the pool; Maths then English, teaching order), each a keyboard-focusable link that opens this game on that topic; none = only the games (U2 item 3).
 
 Inside a game the thin bar (`overlay/common/.../web_rules.dart`, `web_bar.dart`) has Year, Game, Topic, "I know this", Learn
+("I know this" is a plain Skipped tick, no questions; the topic star lights only when the student passes every difficulty the game offers; owner, 21 Dec 2026)
 and Rules. A topic is new, practising or known; known applies in every game, is reached by a 5-question check (4 right to
 pass) and can be undone. When every topic of the year is known the game offers the next year. The card art in
 `site/art/` is the studio's own icon set (from game-factory `design/game_art`, original work, see its README). Every game

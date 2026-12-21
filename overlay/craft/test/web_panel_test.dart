@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:game_core/engine/content/auto_select.dart';
 import 'package:game_core/kit/kit.dart' show GameScoreChip;
 
 import '../lib/web_product/web_build_info.dart';
@@ -20,15 +21,30 @@ void main() {
 
   test('achievements come from the saved state', () {
     final store = <String, String>{
-      'amc.state': '{"v":1,"topics":{"maths/3/a":"known","maths/3/b":"practising"},"lessons":{"maths/3/a":{"v":1}}}',
-      'amc.proved': '1',
+      'amc.state': '{"v":1,"topics":{"maths/3/a":"known","maths/3/b":"practising","maths/3/c":"skipped"},"lessons":{"maths/3/a":{"v":1}}}',
     };
     final v = WebProgressView.read((k) => store[k], yearTopicKeys: ['maths/3/a']);
     expect(v.stars, 1);
     expect(v.started, 2);
     expect(v.coins, isNull);
-    expect([for (final a in v.achievements) a.earned], [true, false, false, true, true, true]);
+    expect([for (final a in v.achievements) a.earned], [true, false, false, true, true]);
     expect(WebProgressView.read((k) => null).earned, 0);
+  });
+
+  test('the star lights when every offered difficulty is passed (owner, 21 Dec 2026)', () {
+    DifficultyRecord done() => const DifficultyRecord(complete: true);
+    final easyOnly = ActivityProgress(easy: done());
+    final all = ActivityProgress(easy: done(), medium: done(), hard: done());
+    final hardOnly = ActivityProgress(hard: done()); // played hard-set: easy and medium are covered by it
+    const offerAll = ActivityOffer('k', easy: 20, medium: 20, hard: 20);
+    const offerTwo = ActivityOffer('k', easy: 20, medium: 20, hard: 5); // hard has too few questions in this game
+    expect(activityMastered(easyOnly, offerAll), isFalse);
+    expect(activityMastered(all, offerAll), isTrue);
+    expect(activityMastered(hardOnly, offerAll), isTrue);
+    expect(activityMastered(hardOnly, null), isTrue);
+    expect(activityMastered(ActivityProgress(easy: done(), medium: done()), offerTwo), isTrue);
+    expect(activityMastered(ActivityProgress(easy: done(), medium: done()), null), isFalse);
+    expect(activityMastered(const ActivityProgress(), const ActivityOffer('k', easy: 3, medium: 0, hard: 0)), isFalse);
   });
 
   test('difficulty medals and the streak come from what is saved; an old streak is 0', () {

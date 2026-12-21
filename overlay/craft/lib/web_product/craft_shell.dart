@@ -20,7 +20,7 @@ import 'web_catalog.dart';
 import 'web_flow.dart';
 import 'web_link.dart';
 import 'web_platform.dart';
-import 'web_progress_view.dart' show provedKey, autoKey, difficultyKey;
+import 'web_progress_view.dart' show activityMastered, autoKey, difficultyKey;
 import 'web_active.dart' show currentActivity;
 import 'web_report.dart';
 import 'web_shell_layout.dart' show kEasyColor, kMediumColor, kHardColor;
@@ -233,6 +233,16 @@ class _CraftShellState extends State<CraftShell> {
     loadWebCatalog().then((c) {
       if (c != null && mounted) setState(() => _catalog = c);
     });
+    // Activities passed at hard before the star rule (21 Dec 2026) light their star now (no log: done earlier).
+    final st = widget.state;
+    var lit = false;
+    for (final e in _autoProgress.byActivity.entries) {
+      if (st.statusOf(e.key) != TopicStatus.known && activityMastered(e.value, null)) {
+        st.setStatus(e.key, TopicStatus.known);
+        lit = true;
+      }
+    }
+    if (lit) saveWebState(st);
     final l = widget.launch;
     _gameId = l.gameId ?? _quiz;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -552,8 +562,17 @@ class _CraftShellState extends State<CraftShell> {
         ];
       });
 
-  GameOffers _gameOffers(MiniGame game, int year) =>
-      GameOffers(game.id, game.id == quickQuizGame.id ? 'Learn' : game.title, _offersFor(game, year));
+  /// Activities ticked "I know this" (Skipped): Auto select and the next-topic plan leave them out until unticked.
+  Set<String> get _skippedKeys => {
+        for (final e in widget.state.topics.entries)
+          if (e.value == TopicStatus.skipped) e.key,
+      };
+
+  GameOffers _gameOffers(MiniGame game, int year) {
+    final skipped = _skippedKeys;
+    return GameOffers(game.id, game.id == quickQuizGame.id ? 'Learn' : game.title,
+        [for (final o in _offersFor(game, year)) if (!skipped.contains(o.key)) o]);
+  }
 
   /// The games a player can be moved to, in catalog order, Learn last (`planNextTopic` tries them in this order). A game
   /// the homepage rule hides is left out (owner, 2026-12-21: same rule everywhere in the game page), except the one on
@@ -642,7 +661,7 @@ class _CraftShellState extends State<CraftShell> {
       });
       return;
     }
-    final step = AutoSelect.next(offers, _autoProgress, only: _mode.fixed);
+    final step = AutoSelect.next(offers, _autoProgress, only: _mode.fixed, exclude: _skippedKeys);
     if (step == null) {
       // Everything this game supports is done: "you have done all the excitement in this game", and a proposal elsewhere.
       final plan = _plan(year, game);
@@ -726,6 +745,7 @@ class _CraftShellState extends State<CraftShell> {
             topic: step.activityKey,
             difficulty: step.difficulty.itemValue));
       }
+      if (!was && now) _lightStarIfMastered(step.activityKey, r.game, year);
       if (!was && now && year != null) {
         _proposal = _plan(year, r.game).withPassed(step.difficulty, r.topic?.title);
         _proposalShown = false;
@@ -837,7 +857,7 @@ class _CraftShellState extends State<CraftShell> {
       return;
     }
     // Auto select: a different activity of this game, else another game.
-    final here = AutoSelect.next(_offersFor(r.game, year), _autoProgress, only: _mode.fixed, exclude: {step.activityKey});
+    final here = AutoSelect.next(_offersFor(r.game, year), _autoProgress, only: _mode.fixed, exclude: {step.activityKey, ..._skippedKeys});
     if (here != null) {
       final next = _topicOfKey(year, here.activityKey);
       if (next != null) {
@@ -855,7 +875,7 @@ class _CraftShellState extends State<CraftShell> {
     }
     for (final g in _otherGames) {
       if (g.id == r.game.id) continue;
-      final s = AutoSelect.next(_offersFor(g, year), _autoProgress, only: _mode.fixed, exclude: {step.activityKey});
+      final s = AutoSelect.next(_offersFor(g, year), _autoProgress, only: _mode.fixed, exclude: {step.activityKey, ..._skippedKeys});
       if (s == null) continue;
       _startAutoStep(g, s, lessonChecked: true).then((_) {
         if (mounted) _showToast(StruggleWords.comeBackLater);
@@ -1235,108 +1255,29 @@ class _CraftShellState extends State<CraftShell> {
               ? _topicPageOf
               : (_round?.topic ?? (_lessonView?.first == true ? _lessonView?.topic : null));
 
+  /// "I know this" (owner, 21 Dec 2026): a plain tick, no questions. The activity shows Skipped (grey-blue, never the
+  /// lit star, no achievement) and Auto select leaves it out until it is unticked. A mastered activity (known) has no
+  /// tick to toggle. Skipping the activity on screen moves on to the next one, as before.
   void _toggleKnown(TopicRef t) {
     final s = widget.state;
-    if (s.statusOf(t.key) == TopicStatus.known) {
+    final st = s.statusOf(t.key);
+    if (st == TopicStatus.known) return;
+    if (st == TopicStatus.skipped) {
       s.setStatus(t.key, TopicStatus.practising);
       saveWebState(s);
       setState(() {});
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        SnackBar(content: Text('${t.title} is back to practising.')),
+        SnackBar(content: Text('${t.title} is back in your list.')),
       );
       return;
     }
-    _proveIt(t);
-  }
-
-  /// "I know this": five questions from the topic; four or more right marks it known and moves to the next topic.
-  Future<void> _proveIt(TopicRef t) async {
-    final year = widget.year;
-    if (year == null) return;
-    final session = _session(quickQuizGame, t.subject, year, t.id, count: 5, minPool: 3);
-    final nav = Navigator.of(context);
-    if (session == null) {
-      final ok = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Mark as known?'),
-          content: Text('There are too few questions on ${t.title} for a check.'),
-          actions: [
-            TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Not now')),
-            FilledButton(key: const Key('web.known.confirm'), onPressed: () => Navigator.of(ctx).pop(true), child: const Text('I know this')),
-          ],
-        ),
-      );
-      if (ok == true) _finishProve(t, true);
-      return;
-    }
-    final ready = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        key: const Key('web.prove.intro'),
-        title: Text('Show you know ${t.title}'),
-        content: Text('Answer ${session.items.length} questions. Get ${session.items.length - 1} or more right and this topic is marked as known.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Not now')),
-          FilledButton(key: const Key('web.prove.start'), onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Start')),
-        ],
-      ),
-    );
-    if (ready != true || !mounted) return;
-    final report = await nav.push<SessionReport>(
-      MaterialPageRoute<SessionReport>(
-        builder: (routeCtx) => Scaffold(
-          body: SafeArea(
-            child: quickQuizGame.build(
-              MiniGameContext(
-                session: session,
-                mode: MiniGameMode.study,
-                onAnswered: (r, s) => _logAnswer(quickQuizGame.id, r, s, check: true),
-                onExit: () {
-                  if (routeCtx.mounted) Navigator.of(routeCtx).pop(session.report);
-                },
-              ),
-            ) as Widget,
-          ),
-        ),
-      ),
-    );
-    if (!mounted) return;
-    final asked = session.items.length;
-    final right = report?.correct ?? 0;
-    final passed = report != null && report.answered >= asked && provedIt(right, asked);
-    if (report != null && report.answered > 0) {
-      _report((g, s) => logDone(g, s,
-          at: DateTime.now(), kind: DoneKind.check, gameId: quickQuizGame.id, topic: t.key, right: right, asked: report.answered, passed: passed));
-    }
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        key: Key(passed ? 'web.prove.passed' : 'web.prove.failed'),
-        title: Text(passed ? 'You know this' : 'Not yet'),
-        content: Text(passed
-            ? '$right of $asked right. ${t.title} is marked as known.'
-            : 'You got $right of $asked. Keep practising ${t.title} and try again when you are ready.'),
-        actions: [FilledButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('OK'))],
-      ),
-    );
-    if (mounted) _finishProve(t, passed);
-  }
-
-  void _finishProve(TopicRef t, bool passed) {
-    final s = widget.state;
-    if (passed) storageSet(provedKey, '1'); // the "Proved it" achievement (W7)
-    if (passed && s.statusOf(t.key) != TopicStatus.known) {
-      _report((g, st) => logDone(g, st, at: DateTime.now(), kind: DoneKind.known, gameId: _gameId, topic: t.key));
-    }
-    s.setStatus(t.key, passed ? TopicStatus.known : TopicStatus.practising);
+    s.setStatus(t.key, TopicStatus.skipped);
     saveWebState(s);
-    if (!passed) {
-      setState(() {});
-      return;
-    }
-    final topics = _gameTopics(_gameId, t.year);
-    final next = nextTopic(topics, t.key, s);
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(content: Text('${t.title} is skipped. Untick it any time to play it again.')),
+    );
+    final year = t.year;
+    final next = nextTopic(_gameTopics(_gameId, year), t.key, s);
     if (_current?.key == t.key || _round == null) {
       next == null ? setState(() => _screen = _Screen.allDone) : _begin(_gameId, topic: next);
     } else {
@@ -1344,11 +1285,24 @@ class _CraftShellState extends State<CraftShell> {
     }
   }
 
+  /// Lights the star of [key] once every difficulty [game] offers is passed (owner, 21 Dec 2026); a skipped one turns
+  /// known too (it was played to the end after all). Logged once, as a known activity.
+  void _lightStarIfMastered(String key, MiniGame game, int? year) {
+    final s = widget.state;
+    if (s.statusOf(key) == TopicStatus.known) return;
+    final offer = year == null ? null : _offersFor(game, year).where((o) => o.key == key).firstOrNull;
+    if (!activityMastered(_autoProgress.of(key), offer)) return;
+    s.setStatus(key, TopicStatus.known);
+    saveWebState(s);
+    _report((g, st) => logDone(g, st, at: DateTime.now(), kind: DoneKind.known, gameId: game.id, topic: key));
+  }
+
   List<Widget> _actions() {
     final year = widget.year;
     final topics = year == null ? const <TopicRef>[] : _gameTopics(_gameId, year);
     final cur = _current;
     final known = cur != null && widget.state.statusOf(cur.key) == TopicStatus.known;
+    final skipped = cur != null && widget.state.statusOf(cur.key) == TopicStatus.skipped;
     final fallback = [
       for (final e in appGames.entries)
         if (_webPlayable(e.game) && e.game.id != quickQuizGame.id && e.modes?.contains(MiniGameMode.game) != false)
@@ -1394,13 +1348,13 @@ class _CraftShellState extends State<CraftShell> {
           dot: _updatedKeys.contains(cur.key),
           label: 'Lesson',
         ),
-      if (cur != null)
+      if (cur != null && !known)
         BarButton(
           key: const Key('web.bar.known'),
-          color: BarColors.known,
+          color: skipped ? BarColors.skipped : BarColors.known,
           onPressed: () => _toggleKnown(cur),
-          icon: known ? Icons.check_circle : Icons.check_circle_outline,
-          label: known ? 'Known (undo)' : 'I know this',
+          icon: skipped ? Icons.task_alt : Icons.check_circle_outline,
+          label: skipped ? 'Skipped (undo)' : 'I know this',
         ),
       BarButton(
         key: const Key('web.bar.learn'),
@@ -1494,7 +1448,7 @@ class _CraftShellState extends State<CraftShell> {
       case _Screen.ended:
         final cur = _current;
         final topics = year == null ? const <TopicRef>[] : _gameTopics(_gameId, year);
-        final known = cur != null && widget.state.statusOf(cur.key) == TopicStatus.known;
+        final known = cur != null && widget.state.isDone(cur.key);
         return _Centered(
           title: 'Round finished',
           text: cur == null ? 'Nice work.' : 'Nice work on ${cur.title}.',
@@ -1515,7 +1469,7 @@ class _CraftShellState extends State<CraftShell> {
                   child: const Text('Read the lesson again'),
                 ),
               if (cur != null && !known)
-                OutlinedButton(key: const Key('web.endKnown'), onPressed: () => _proveIt(cur), child: const Text('I know this')),
+                OutlinedButton(key: const Key('web.endKnown'), onPressed: () => _toggleKnown(cur), child: const Text('I know this')),
               if (cur != null)
                 OutlinedButton(
                   key: const Key('web.nextTopic'),

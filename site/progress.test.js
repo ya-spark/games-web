@@ -120,3 +120,12 @@ assert.strictEqual(P.position([], 'x'), '');
 })();
 
 console.log('progress.test.js: all passed');
+
+// Skipped ("I know this", owner 21 Dec 2026): kept on load, not lit, and passed over like a known topic.
+(function () {
+  var s = P.parse(JSON.stringify({ v: 1, topics: { 'maths/7/a': 'skipped', 'maths/7/b': 'known' } }));
+  assert.strictEqual(P.statusOf(s, 'maths/7/a'), 'skipped');
+  assert.ok(P.isDone(s, 'maths/7/a') && P.isDone(s, 'maths/7/b') && !P.isDone(s, 'maths/7/c'));
+  assert.strictEqual(P.defaultTopic(['maths/7/a', 'maths/7/b', 'maths/7/c'], s), 'maths/7/c');
+  assert.ok(P.allKnown(['maths/7/a', 'maths/7/b'], s));
+})();
