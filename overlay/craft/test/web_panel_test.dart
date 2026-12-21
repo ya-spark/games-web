@@ -72,10 +72,15 @@ void main() {
     expect(find.byType(GameScoreChip), findsNothing);
     expect(find.textContaining('Year'), findsNothing);
     expect(tester.getSize(find.byKey(const Key('game'))).width, lessThanOrEqualTo(1000));
+    // the student report sits next to My stars
+    await tester.ensureVisible(find.byKey(const Key('web.panel.report')));
+    await tester.tap(find.byKey(const Key('web.panel.report')));
+    expect(navigated.last, '/report.html');
     await pump(const Size(1099, 720));
     expect(find.byKey(const Key('web.panel.all')), findsNothing);
     await pump(const Size(390, 844));
     expect(find.byKey(const Key('web.sidePanel')), findsNothing);
     expect(find.byKey(const Key('web.progressStrip')), findsOneWidget);
+    expect(find.byKey(const Key('web.strip.report')), findsOneWidget);
   });
 }

@@ -18,3 +18,10 @@ void navigateTo(String url) => navigated.add(url);
 void replaceHash(String hash) {}
 
 void keepAddressAsIs() {}
+
+/// Input listeners registered through [listenForInput] (tests call them).
+final List<void Function()> inputListeners = [];
+
+void listenForInput(void Function() onInput) => inputListeners.add(onInput);
+
+bool pageVisible() => true;

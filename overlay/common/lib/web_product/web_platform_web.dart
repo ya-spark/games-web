@@ -49,3 +49,24 @@ void replaceHash(String hash) {
 /// Stops Flutter from rewriting the address bar (it would turn `#/game/sudoku` into `#/` after a dialog closes, so a
 /// reload would lose the link). Call once at the start of main(), before the link is read.
 void keepAddressAsIs() => setUrlStrategy(null);
+
+/// Calls [onInput] on every pointer, key, touch or wheel input on the page (the student report's active time).
+void listenForInput(void Function() onInput) {
+  try {
+    final cb = ((web.Event _) => onInput()).toJS;
+    for (final t in const ['pointerdown', 'keydown', 'touchstart', 'wheel']) {
+      web.window.addEventListener(t, cb, web.AddEventListenerOptions(passive: true, capture: true));
+    }
+  } on Object {
+    // No events: no active time is counted.
+  }
+}
+
+/// True while the page is on screen (not a hidden tab or a minimised window).
+bool pageVisible() {
+  try {
+    return web.document.visibilityState == 'visible';
+  } on Object {
+    return true;
+  }
+}

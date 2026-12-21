@@ -1,5 +1,7 @@
 // Tests of Auto select in the Learn game, the activity dialog and the phone menu (2026-12-19). build_game.sh copies this
 // file into the app's test folder and replaces APP_PKG with the app's package name.
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:game_core/kit/kit.dart' show NextTopicIds;
@@ -157,6 +159,12 @@ void main() {
     // saved on this device
     final p = AutoProgress.parse(memoryStorage['amc.auto']);
     expect(p.of('maths/7/alpha').easy.complete, isTrue);
+    // the student report (this device only): every answer, and the passed difficulty once
+    final log = jsonDecode(memoryStorage['amc.log']!) as List;
+    expect(log, hasLength(10));
+    expect(log.every((e) => e['k'] == 'maths/7/alpha' && e['g'] == 'quick_quiz' && e['i'] is String && e['ms'] is int), isTrue);
+    final done = jsonDecode(memoryStorage['amc.done']!) as List;
+    expect(done.where((e) => e['e'] == 'difficulty' && e['k'] == 'maths/7/alpha' && e['d'] == 1), hasLength(1));
     // the shared next-topic card shows by itself (no separate "Next up" bar any more)
     expect(find.byKey(const Key('web.auto.nextUp')), findsNothing);
     await tester.pump(const Duration(milliseconds: 1200));

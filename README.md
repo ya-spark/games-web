@@ -20,11 +20,17 @@ The `/appgames/<name>/` pages are only test copies of the store apps and are bui
   cache must bypass HTML (game pages, the root, `/go/`, `/learn/`) or vary on the cookie `amc_year`, never cache them alone.
 - Wording: `scripts/web_names.py` replaces the store app's name in each build's page head and manifest and fails when one of the
   seven words is left; `scripts/sync_rules.py` fails on them in the rules text; the studio name "Active Mind Craft" is the brand.
-- Tests: `python3 scripts/test_make_catalog.py`, `node site/progress.test.js`, `node ../scripts/serve-static.test.cjs`.
+- Tests: `python3 scripts/test_make_catalog.py`, `node site/progress.test.js`, `node site/report.test.js`, `node ../scripts/serve-static.test.cjs`.
 
 Rules of the web product: no coins, no shop, no purchases, no profiles, no backend. The app repos are never changed for it.
 What the browser remembers (owner, 2026-11-21): one small JSON blob on this device only (`amc.state`: year, which topics are
 known or being practised, last game), plus the theme and one rules-seen flag per game. Nothing is sent anywhere.
+Student report (owner, 2026-12-21, "on the device only"): the games also keep, on this device only, every answer (`amc.log`:
+time, game, activity, level, question, the answer given when the game reports it, the right answer, right or wrong, time
+taken; newest 5000), active play time (`amc.active` by local hour, `amc.activeAct` by day and activity; counted only while
+the page is visible and was used in the last minute) and completions (`amc.done`: rounds, passed levels, known topics).
+No names or other personal details. `/report.html` (`site/report.html`, `site/report.js`) shows them and its "Clear report
+data" removes only these keys. Writer: `overlay/common/lib/web_product/web_report.dart` and `web_active.dart`.
 
 ## How it works
 - `games.yaml` lists the builds: id (`slug`), old address (`legacy`), the app repo the code comes from, and the overlay family.

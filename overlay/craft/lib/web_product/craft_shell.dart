@@ -21,6 +21,8 @@ import 'web_flow.dart';
 import 'web_link.dart';
 import 'web_platform.dart';
 import 'web_progress_view.dart' show provedKey, autoKey, difficultyKey;
+import 'web_active.dart' show currentActivity;
+import 'web_report.dart';
 import 'web_shell_layout.dart' show kEasyColor, kMediumColor, kHardColor;
 import 'web_rules.dart';
 import 'web_shell_layout.dart' show ScoreRoundReset, reportFinalScore;
@@ -88,6 +90,10 @@ class _Round {
 
   /// Answers given in this round (the first-screen strip of a chosen topic shows until the first one).
   int answers = 0;
+
+  /// The game's last reported score (the student report's round record), and whether the round was recorded.
+  int? score;
+  bool logged = false;
   final QuizSession session;
   TopicRef? topic;
   final String? mixed;
@@ -169,7 +175,16 @@ class _CraftShellState extends State<CraftShell> {
   static const _quiz = 'quick_quiz';
   final String _slug = currentWebSlug();
   _Screen _screen = _Screen.playing;
-  _Round? _round;
+  _Round? _roundNow;
+
+  /// The round on screen. Replacing it records the old one in the student report (a round left for another topic or
+  /// game counts too, when it had answers).
+  _Round? get _round => _roundNow;
+  set _round(_Round? v) {
+    final old = _roundNow;
+    if (old != null && !identical(old, v)) _logRound(old);
+    _roundNow = v;
+  }
   _Unsupported? _unsupported;
   String _gameId = _quiz;
   int _epoch = 0;
@@ -355,6 +370,52 @@ class _CraftShellState extends State<CraftShell> {
   void _noteAsked(QuizSession s) {
     final i = s.index - 1;
     if (i >= 0 && i < s.items.length) _asked.note(s.items[i].id);
+  }
+
+  /// Writes to the student report (this device only); storage trouble never stops the game.
+  void _report(void Function(StoreGet get, StoreSet set) write) {
+    try {
+      write(storageGet, storageSet);
+    } on Object {
+      // storage blocked or full: the report misses this one
+    }
+  }
+
+  /// One answer into the student report (`amc.log`).
+  void _logAnswer(String gameId, AnswerResult res, QuizSession s, {bool check = false}) {
+    final i = s.index - 1;
+    final item = res.item ?? (i >= 0 && i < s.items.length ? s.items[i] : null);
+    if (item == null) return;
+    _report((g, st) => logAnswer(g, st,
+        at: DateTime.now(),
+        gameId: gameId,
+        item: item,
+        correct: res.correct,
+        chosen: res.chosen,
+        shown: res.shown,
+        expected: res.expected,
+        timeMs: res.timeMs,
+        hinted: res.hinted,
+        timedOut: res.timedOut,
+        check: check));
+  }
+
+  /// The round of [r] into the student report (`amc.done`), once, when at least one question was answered.
+  void _logRound(_Round r) {
+    if (r.logged) return;
+    final rep = r.session.report;
+    if (rep.answered <= 0) return;
+    r.logged = true;
+    _report((g, s) => logDone(g, s,
+        at: DateTime.now(),
+        kind: DoneKind.round,
+        gameId: r.game.id,
+        topic: r.topic?.key,
+        difficulty: r.step?.difficulty.itemValue,
+        right: rep.correct,
+        asked: rep.answered,
+        score: r.score,
+        stars: rep.stars));
   }
 
   QuizSession? _session(MiniGame game, String subject, int year, String? topic, {int? count, int? minPool, Difficulty? difficulty}) {
@@ -657,6 +718,14 @@ class _CraftShellState extends State<CraftShell> {
       storageSet(autoKey, _autoProgress.encode());
       final now = _autoProgress.of(step.activityKey).of(step.difficulty).complete;
       final year = r.topic?.year ?? widget.year;
+      if (!was && now) {
+        _report((g, s) => logDone(g, s,
+            at: DateTime.now(),
+            kind: DoneKind.difficulty,
+            gameId: r.game.id,
+            topic: step.activityKey,
+            difficulty: step.difficulty.itemValue));
+      }
       if (!was && now && year != null) {
         _proposal = _plan(year, r.game).withPassed(step.difficulty, r.topic?.title);
         _proposalShown = false;
@@ -1222,7 +1291,7 @@ class _CraftShellState extends State<CraftShell> {
               MiniGameContext(
                 session: session,
                 mode: MiniGameMode.study,
-                onAnswered: (r, s) {},
+                onAnswered: (r, s) => _logAnswer(quickQuizGame.id, r, s, check: true),
                 onExit: () {
                   if (routeCtx.mounted) Navigator.of(routeCtx).pop(session.report);
                 },
@@ -1236,6 +1305,10 @@ class _CraftShellState extends State<CraftShell> {
     final asked = session.items.length;
     final right = report?.correct ?? 0;
     final passed = report != null && report.answered >= asked && provedIt(right, asked);
+    if (report != null && report.answered > 0) {
+      _report((g, s) => logDone(g, s,
+          at: DateTime.now(), kind: DoneKind.check, gameId: quickQuizGame.id, topic: t.key, right: right, asked: report.answered, passed: passed));
+    }
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -1253,6 +1326,9 @@ class _CraftShellState extends State<CraftShell> {
   void _finishProve(TopicRef t, bool passed) {
     final s = widget.state;
     if (passed) storageSet(provedKey, '1'); // the "Proved it" achievement (W7)
+    if (passed && s.statusOf(t.key) != TopicStatus.known) {
+      _report((g, st) => logDone(g, st, at: DateTime.now(), kind: DoneKind.known, gameId: _gameId, topic: t.key));
+    }
     s.setStatus(t.key, passed ? TopicStatus.known : TopicStatus.practising);
     saveWebState(s);
     if (!passed) {
@@ -1338,6 +1414,8 @@ class _CraftShellState extends State<CraftShell> {
 
   Widget _body() {
     final year = widget.year;
+    // The activity whose active time is counted now (the student report): the topic of the round on screen.
+    currentActivity = _screen == _Screen.playing ? _round?.topic?.key : null;
     switch (_screen) {
       case _Screen.needYear:
         return _Centered(
@@ -1472,6 +1550,7 @@ class _CraftShellState extends State<CraftShell> {
                         mode: isQuiz ? MiniGameMode.study : MiniGameMode.game,
                         onAnswered: (res, sess) {
                           _noteAsked(sess);
+                          if (_round?.epoch == r.epoch) _logAnswer(r.game.id, res, sess);
                           _answered(r, res.correct);
                         },
                         // After a round with under 60 percent right the quiz summary offers the lesson again.
@@ -1479,10 +1558,12 @@ class _CraftShellState extends State<CraftShell> {
                             ? () => _openLesson(r.topic!, first: false)
                             : null,
                         onScore: (score) {
+                          r.score = score;
                           if (scoreCtx.mounted) reportFinalScore(scoreCtx, score);
                         },
                         onExit: () {
                           if (!mounted || _round?.epoch != r.epoch) return;
+                          _logRound(r);
                           if (_proposal != null) {
                             // A difficulty was passed. The shared results already showed the proposal: leaving it ends
                             // here. A game with its own summary (Learn): the shell's next-topic screen takes over.

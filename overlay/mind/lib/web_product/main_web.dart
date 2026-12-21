@@ -23,6 +23,7 @@ import 'package:game_core/kit/kit.dart' show RoundFlowScope;
 import 'web_catalog.dart';
 import 'web_flow.dart';
 import 'web_link.dart';
+import 'web_active.dart';
 import 'web_platform.dart';
 import 'web_rules.dart';
 import 'web_shell_layout.dart';
@@ -32,6 +33,7 @@ import 'web_state_model.dart' show renamedGameIds;
 Future<void> main() async {
   keepAddressAsIs();
   WidgetsFlutterBinding.ensureInitialized();
+  startActiveTime(); // the student report's active time (this device only)
   // The app's own progress is not kept on the web: every visit starts empty.
   SharedPreferencesStorePlatform.instance = InMemorySharedPreferencesStore.empty();
   final config = AppConfig.fromYamlString(

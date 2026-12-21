@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Report | Active Mind Craft</title>
+<meta name="description" content="How long you played, what you finished and every answer, saved on this device only.">
+<meta name="robots" content="noindex">
+<script>
+try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) { /* storage blocked */ }
+</script>
+<style>
+  :root { --bg:#0B1020; --sky:#0F1733; --ink:#EEF2FF; --muted:#A9B4D0; --line:#35416A; --dim:#4A5788; --glow:#FFD86B; --half:#7AB2FF; --focus:#FFC24D; --surface:#151C33; --ok:#5BD68A; --bad:#FF8A80; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { min-height: 100vh; overflow-x: hidden; margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  a { color: inherit; }
+  :focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  header { display: flex; align-items: center; gap: 12px; padding: 12px 16px; background: #101A44; flex-wrap: wrap; }
+  header a.back { color: #fff; text-decoration: none; font-weight: 600; padding: 8px 12px; border-radius: 10px; border: 1px solid #7C8FD6; }
+  header h1 { font-size: 1.15rem; margin: 0; flex: 1; }
+  main { max-width: 1000px; width: 100%; margin: 0 auto; padding: 10px 16px 32px; }
+  h2 { font-size: 1.25rem; margin: 22px 0 6px; }
+  .note { margin: 6px 0 0; color: var(--muted); font-size: .9rem; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; }
+  .tot { display: flex; gap: 10px; flex-wrap: wrap; margin: 0 0 10px; padding: 0; list-style: none; }
+  .tot li { flex: 1 1 140px; background: var(--sky); border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; }
+  .tot b { display: block; font-size: 1.3rem; color: var(--glow); }
+  .tot span { color: var(--muted); font-size: .9rem; }
+  .seg { display: inline-flex; border: 1px solid #7C8FD6; border-radius: 999px; overflow: hidden; margin: 0 0 8px; }
+  .seg button { background: transparent; color: var(--ink); border: 0; min-height: 40px; min-width: 64px; padding: 0 14px; font: inherit; font-weight: 600; cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--half); color: #0B1020; }
+  .chart { height: clamp(200px, 36vh, 300px); }
+  .chart svg { display: block; width: 100%; height: 100%; }
+  .chart .bar { fill: var(--half); }
+  .chart .bar:hover { fill: var(--glow); }
+  .chart .grid { stroke: var(--line); stroke-width: 1; }
+  .chart text { fill: var(--muted); font-size: 13px; }
+  .chart .empty { fill: var(--muted); font-size: 16px; text-anchor: middle; }
+  .done { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+  .done li { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; display: grid; gap: 2px; }
+  .done .w { color: var(--muted); font-size: .85rem; }
+  .done .s { color: var(--glow); font-size: .9rem; }
+  .more { margin: 8px 0 0; background: transparent; color: var(--ink); border: 1px solid #7C8FD6; border-radius: 999px; min-height: 40px; padding: 0 16px; font: inherit; cursor: pointer; }
+  details { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; margin: 0 0 8px; }
+  details details { background: var(--sky); margin: 0 10px 8px; border-radius: 12px; }
+  summary { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px 14px; cursor: pointer; list-style: none; flex-wrap: wrap; }
+  summary::-webkit-details-marker { display: none; }
+  summary .nm { flex: 1; font-weight: 700; overflow-wrap: anywhere; }
+  .ct { white-space: nowrap; font-weight: 700; font-size: .92rem; }
+  .ok { color: var(--ok); } .bad { color: var(--bad); } .mt { color: var(--muted); font-weight: 600; }
+  .tw { overflow-x: auto; padding: 0 10px 10px; }
+  table { border-collapse: collapse; width: 100%; font-size: .9rem; min-width: 720px; }
+  th, td { text-align: left; vertical-align: top; padding: 6px 8px; border-top: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 600; }
+  td.m { font-weight: 800; text-align: center; }
+  td small { color: var(--muted); }
+  .danger { margin: 24px 0 0; background: transparent; color: var(--bad); border: 1px solid var(--bad); border-radius: 999px; min-height: 44px; padding: 0 18px; font: inherit; font-weight: 700; cursor: pointer; }
+</style>
+</head>
+<body>
+<header>
+  <a class="back" href="/go/">All games</a>
+  <h1>Report</h1>
+  <a class="back" href="/trail.html">My stars</a>
+</header>
+<main>
+  <p class="note">Saved on this device only. Nothing is sent anywhere.</p>
+  <p class="sr" id="status" role="status" aria-live="polite"></p>
+
+  <section aria-labelledby="actH">
+    <h2 id="actH">Active time</h2>
+    <div class="card">
+      <ul class="tot" id="tot"></ul>
+      <div class="seg" role="group" aria-label="Show active time by">
+        <button type="button" data-mode="hour" aria-pressed="false">Hour</button>
+        <button type="button" data-mode="day" aria-pressed="true">Day</button>
+        <button type="button" data-mode="week" aria-pressed="false">Week</button>
+        <button type="button" data-mode="month" aria-pressed="false">Month</button>
+      </div>
+      <div class="chart"><svg id="chart" viewBox="0 0 960 300" role="img" aria-labelledby="chartT"><title id="chartT">Active time</title></svg></div>
+      <p class="note">Counted only while a game is on screen and played (a tap, click or key in the last minute).</p>
+    </div>
+  </section>
+
+  <section aria-labelledby="doneH">
+    <h2 id="doneH">Completed</h2>
+    <ul class="done" id="done"></ul>
+    <button type="button" class="more" id="doneMore" hidden>Show more</button>
+  </section>
+
+  <section aria-labelledby="ansH">
+    <h2 id="ansH">Answers</h2>
+    <p class="note" id="ansSub">Open a subject, then an activity, to see each question.</p>
+    <div id="ans"></div>
+  </section>
+
+  <button type="button" class="danger" id="clear">Clear report data</button>
+  <p class="note">Clears only this report (time, completions and answers). Stars and progress stay.</p>
+</main>
+<script src="_site/report.js"></script>
+<script>
+(function () {
+  'use strict';
+  var R = window.AMCReport, NS = 'http://www.w3.org/2000/svg', $ = function (id) { return document.getElementById(id); };
+  var get = function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  var data = R.load(get), names = R.namesFrom(null), mode = 'day', doneShown = 50;
+
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function svgEl(n, attrs) { var e = document.createElementNS(NS, n); for (var k in attrs) e.setAttribute(k, attrs[k]); return e; }
+
+  function drawTotals() {
+    var t = R.totals(data.active, new Date()), ul = $('tot');
+    while (ul.firstChild) ul.removeChild(ul.firstChild);
+    [['Today', t.today], ['This week', t.week], ['All time', t.all]].forEach(function (p) {
+      var li = el('li'); li.appendChild(el('b', null, R.fmtDuration(p[1]))); li.appendChild(el('span', null, p[0])); ul.appendChild(li);
+    });
+  }
+
+  function drawChart() {
+    var svg = $('chart'), s = R.series(data.active, mode, new Date());
+    while (svg.childNodes.length > 1) svg.removeChild(svg.lastChild); // keep the <title>
+    var W = 960, H = 300, L = 56, B = 34, T = 12, Rr = 8, max = 0, total = 0;
+    s.forEach(function (b) { if (b.seconds > max) max = b.seconds; total += b.seconds; });
+    var hours = max >= 3 * 3600, unit = hours ? 3600 : 60, top = Math.max(1, Math.ceil(max / unit / 4)) * 4;
+    $('chartT').textContent = 'Active time by ' + mode + ': ' + R.fmtDuration(total) + ' in the period shown';
+    for (var i = 0; i <= 4; i++) {
+      var v = top / 4 * i, y = H - B - (H - B - T) * i / 4;
+      svg.appendChild(svgEl('line', { class: 'grid', x1: L, x2: W - Rr, y1: y, y2: y }));
+      var tx = svgEl('text', { x: L - 8, y: y + 4, 'text-anchor': 'end' }); tx.textContent = v + (hours ? ' h' : ' min'); svg.appendChild(tx);
+    }
+    var n = s.length, slot = (W - L - Rr) / n, bw = Math.max(4, slot * 0.7), every = n > 14 ? 3 : 1;
+    s.forEach(function (b, i) {
+      var h = (H - B - T) * (b.seconds / unit) / top, x = L + slot * i + (slot - bw) / 2;
+      var r = svgEl('rect', { class: 'bar', x: x, y: H - B - h, width: bw, height: Math.max(0, h), rx: 3 });
+      var tt = svgEl('title', {}); tt.textContent = b.long + ': ' + R.fmtDuration(b.seconds); r.appendChild(tt);
+      svg.appendChild(r);
+      if (i % every === 0 || i === n - 1) {
+        var lx = svgEl('text', { x: L + slot * i + slot / 2, y: H - 10, 'text-anchor': 'middle' }); lx.textContent = b.label; svg.appendChild(lx);
+      }
+    });
+    if (!total) { var e = svgEl('text', { class: 'empty', x: (W + L) / 2, y: (H - B) / 2 }); e.textContent = 'No active time in this period yet.'; svg.appendChild(e); }
+  }
+
+  function drawDone() {
+    var ul = $('done'), list = R.doneList(data.done);
+    while (ul.firstChild) ul.removeChild(ul.firstChild);
+    if (!list.length) { ul.appendChild(el('li', null, 'Nothing completed yet. Rounds, passed levels and known topics show here.')); $('doneMore').hidden = true; return; }
+    list.slice(0, doneShown).forEach(function (r) {
+      var li = el('li');
+      li.appendChild(el('span', 'w', R.fmtDateTime(r.t) + ' · ' + R.gameName(names, r.g)));
+      li.appendChild(el('span', null, R.doneText(r, names)));
+      var sc = R.doneScore(r); if (sc) li.appendChild(el('span', 's', sc));
+      ul.appendChild(li);
+    });
+    $('doneMore').hidden = list.length <= doneShown;
+  }
+
+  function counts(right, wrong) {
+    var s = el('span', 'ct');
+    s.appendChild(el('span', 'ok', '\u2713 ' + right)); s.appendChild(document.createTextNode('  '));
+    s.appendChild(el('span', 'bad', '\u2717 ' + wrong));
+    s.setAttribute('aria-label', right + ' right, ' + wrong + ' wrong');
+    return s;
+  }
+
+  function answersTable(a, limit) {
+    var wrap = el('div', 'tw'), t = el('table'), head = el('tr');
+    ['When', 'Game', 'Level', 'Question', 'Answer given', 'Right answer', 'Mark', 'Time'].forEach(function (h) { var th = el('th', null, h); th.scope = 'col'; head.appendChild(th); });
+    var thead = el('thead'); thead.appendChild(head); t.appendChild(thead);
+    var tb = el('tbody');
+    a.answers.slice(0, limit).forEach(function (r) {
+      var tr = el('tr'), ok = r.r === 1 || r.r === true;
+      tr.appendChild(el('td', null, R.fmtDateTime(r.t)));
+      var g = el('td', null, R.gameName(names, r.g)); if (r.p) g.appendChild(el('small', null, ' ("I know this" check)')); tr.appendChild(g);
+      tr.appendChild(el('td', null, R.diffName(r.d)));
+      tr.appendChild(el('td', null, r.q || ('Question ' + (r.i || ''))));
+      var given = el('td', null, r.a == null ? '' : String(r.a));
+      if (r.a == null) given.appendChild(el('small', null, r.o ? 'time ran out' : 'not recorded'));
+      if (r.h) given.appendChild(el('small', null, ' (with a hint)'));
+      tr.appendChild(given);
+      tr.appendChild(el('td', null, r.c == null ? '' : String(r.c)));
+      var m = el('td', 'm ' + (ok ? 'ok' : 'bad'), ok ? '\u2713' : '\u2717'); m.setAttribute('aria-label', ok ? 'right' : 'wrong'); tr.appendChild(m);
+      tr.appendChild(el('td', null, R.fmtAnswerTime(r.ms)));
+      tb.appendChild(tr);
+    });
+    t.appendChild(tb); wrap.appendChild(t);
+    if (a.answers.length > limit) {
+      var b = el('button', 'more', 'Show all ' + a.answers.length);
+      b.type = 'button';
+      b.addEventListener('click', function () { wrap.parentNode.replaceChild(answersTable(a, a.answers.length), wrap); });
+      wrap.appendChild(b);
+    }
+    return wrap;
+  }
+
+  function drawAnswers() {
+    var host = $('ans'), groups = R.groupAnswers(data.log), time = R.activityTime(data.activeAct);
+    while (host.firstChild) host.removeChild(host.firstChild);
+    $('ansSub').textContent = groups.length ? 'Open a subject, then an activity, to see each question.' : 'No answers yet. Play a game with questions and they show here.';
+    groups.forEach(function (g) {
+      var d = el('details'), sm = el('summary');
+      sm.appendChild(el('span', 'nm', R.groupName(g.subject, g.year))); sm.appendChild(counts(g.right, g.wrong));
+      d.appendChild(sm);
+      g.activities.forEach(function (a) {
+        var ad = el('details'), as = el('summary');
+        as.appendChild(el('span', 'nm', R.topicName(names, a.key)));
+        if (time[a.key]) as.appendChild(el('span', 'ct mt', R.fmtDuration(time[a.key])));
+        as.appendChild(counts(a.right, a.wrong));
+        ad.appendChild(as);
+        // The table is built when the activity is first opened (a long log stays quick).
+        ad.addEventListener('toggle', function () { if (ad.open && ad.childNodes.length === 1) ad.appendChild(answersTable(a, 100)); });
+        d.appendChild(ad);
+      });
+      host.appendChild(d);
+    });
+  }
+
+  function drawAll() { drawTotals(); drawChart(); drawDone(); drawAnswers(); }
+
+  Array.prototype.forEach.call(document.querySelectorAll('.seg button'), function (b) {
+    b.addEventListener('click', function () {
+      mode = b.getAttribute('data-mode');
+      Array.prototype.forEach.call(document.querySelectorAll('.seg button'), function (o) { o.setAttribute('aria-pressed', o === b ? 'true' : 'false'); });
+      drawChart();
+      $('status').textContent = 'Showing active time by ' + mode + '.';
+    });
+  });
+  $('doneMore').addEventListener('click', function () { doneShown += 100; drawDone(); });
+  $('clear').addEventListener('click', function () {
+    if (!window.confirm('Clear the report data on this device? Active time, completions and answers are removed. Stars and progress stay.')) return;
+    R.clear(function (k) { localStorage.removeItem(k); });
+    data = R.load(get); drawAll();
+    $('status').textContent = 'Report data cleared.';
+  });
+
+  drawAll();
+  fetch('catalog.json', { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw new Error('http'); return r.json(); })
+    .then(function (c) { names = R.namesFrom(c); drawDone(); drawAnswers(); })
+    .catch(function () { /* names stay as keys */ });
+})();
+</script>
+</body>
+</html>

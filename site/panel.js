@@ -1,5 +1,5 @@
 /* The side panel of the list pages (W7): the same "All games" block as the game pages (web_shell_layout.dart): stars lit,
-   topics started, coins (only when `amc.coins` exists), the six derived achievements and a link to My stars. No year and no
+   topics started, coins (only when `amc.coins` exists), the six derived achievements and links to My stars and the Report. No year and no
    topic names. Reads what is already saved (amc.state, amc.coins, amc.proved); writes nothing. Plain script: window.AMCPanel,
    and module.exports for the node test. Keep the numbers in step with overlay/common/lib/web_product/web_progress_view.dart. */
 (function (root) {
@@ -61,6 +61,8 @@
     });
     box.appendChild(ul);
     var a = el('a', 'plink', 'My stars'); a.href = '/trail.html'; box.appendChild(a);
+    box.appendChild(document.createTextNode(' \u00b7 '));
+    var rp = el('a', 'plink', 'Report'); rp.href = '/report.html'; box.appendChild(rp);
     host.appendChild(box);
   }
   var api = { view: view, parseCoins: parseCoins, mount: mount };

@@ -257,6 +257,14 @@ class WebSidePanel extends StatelessWidget {
           icon: const Icon(Icons.auto_awesome, size: 18),
           label: const Text('My stars'),
         ),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          key: const Key('web.panel.report'),
+          style: OutlinedButton.styleFrom(minimumSize: const Size(44, 44), shape: const StadiumBorder()),
+          onPressed: () => navigateTo('/report.html'),
+          icon: const Icon(Icons.bar_chart, size: 18),
+          label: const Text('Report'),
+        ),
         const SizedBox(height: 12),
         const _VersionsBlock(),
         const SizedBox(height: 12),
@@ -622,6 +630,15 @@ class WebProgressStrip extends StatelessWidget {
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 40, minWidth: 44),
                 child: Center(child: Text('My stars', style: _small(context, bold: true).copyWith(color: Theme.of(context).colorScheme.primary, decoration: TextDecoration.underline))),
+              ),
+            ),
+            const SizedBox(width: 8),
+            InkWell(
+              key: const Key('web.strip.report'),
+              onTap: () => navigateTo('/report.html'),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 40, minWidth: 44),
+                child: Center(child: Text('Report', style: _small(context, bold: true).copyWith(color: Theme.of(context).colorScheme.primary, decoration: TextDecoration.underline))),
               ),
             ),
           ],

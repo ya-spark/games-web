@@ -21,6 +21,7 @@ import '../ui/theme/design_tokens.dart';
 import 'craft_shell.dart';
 import 'lazy_packs.dart';
 import 'web_link.dart';
+import 'web_active.dart';
 import 'web_platform.dart';
 import 'web_state.dart';
 import 'web_state_model.dart';
@@ -28,6 +29,7 @@ import 'web_state_model.dart';
 Future<void> main() async {
   keepAddressAsIs();
   WidgetsFlutterBinding.ensureInitialized();
+  startActiveTime(); // the student report's active time (this device only)
   // The app's own progress is not kept on the web: every visit starts empty (see web_state.dart for what is).
   SharedPreferencesStorePlatform.instance = InMemorySharedPreferencesStore.empty();
   final config = AppConfig.fromYamlString(
