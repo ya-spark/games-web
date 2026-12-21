@@ -52,7 +52,6 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
   .done .w { color: var(--muted); font-size: .85rem; }
   .done .s { color: var(--glow); font-size: .9rem; }
   h3.og { font-size: 1rem; margin: 14px 0 6px; color: var(--glow); }
-  details details details { background: var(--surface); }
   .more { margin: 8px 0 0; background: transparent; color: var(--ink); border: 1px solid #7C8FD6; border-radius: 999px; min-height: 40px; padding: 0 16px; font: inherit; cursor: pointer; }
   details { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; margin: 0 0 8px; }
   details details { background: var(--sky); margin: 0 10px 8px; border-radius: 12px; }
@@ -112,7 +111,7 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
 
   <section aria-labelledby="ansH">
     <h2 id="ansH">Answers</h2>
-    <p class="note" id="ansSub">Open a subject, then an outcome and an activity, to see each question.</p>
+    <p class="note" id="ansSub">Open an outcome, then an activity, to see each question.</p>
     <div id="ans"></div>
   </section>
 
@@ -238,34 +237,30 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
   function drawAnswers() {
     var host = $('ans'), groups = R.groupAnswers(data.log), time = R.activityTime(data.activeAct);
     while (host.firstChild) host.removeChild(host.firstChild);
-    $('ansSub').textContent = groups.length ? 'Open a subject, then an outcome and an activity, to see each question.' : 'No answers yet. Play a game with questions and they show here.';
+    $('ansSub').textContent = groups.length ? 'Open an outcome, then an activity, to see each question.' : 'No answers yet. Play a game with questions and they show here.';
+    function activity(parent, a) {
+      var ad = el('details'), as = el('summary');
+      as.appendChild(el('span', 'nm', R.topicName(names, a.key)));
+      if (time[a.key]) as.appendChild(el('span', 'ct mt', R.fmtDuration(time[a.key])));
+      as.appendChild(counts(a.right, a.wrong));
+      ad.appendChild(as);
+      // The table is built when the activity is first opened (a long log stays quick).
+      ad.addEventListener('toggle', function () { if (ad.open && ad.childNodes.length === 1) ad.appendChild(answersTable(a, 100)); });
+      parent.appendChild(ad);
+    }
+    // Split by outcome (owner, 21 Dec 2026): the first level is "Maths, Year 7 · <outcome>", so the outcome names show
+    // without opening anything; activities with no outcome sit under "<subject, year> · Other topics" (or just
+    // "<subject, year>" when none of that year's activities has one).
     groups.forEach(function (g) {
-      var d = el('details'), sm = el('summary');
-      sm.appendChild(el('span', 'nm', R.groupName(g.subject, g.year))); sm.appendChild(counts(g.right, g.wrong));
-      d.appendChild(sm);
-      function activity(parent, a) {
-        var ad = el('details'), as = el('summary');
-        as.appendChild(el('span', 'nm', R.topicName(names, a.key)));
-        if (time[a.key]) as.appendChild(el('span', 'ct mt', R.fmtDuration(time[a.key])));
-        as.appendChild(counts(a.right, a.wrong));
-        ad.appendChild(as);
-        // The table is built when the activity is first opened (a long log stays quick).
-        ad.addEventListener('toggle', function () { if (ad.open && ad.childNodes.length === 1) ad.appendChild(answersTable(a, 100)); });
-        parent.appendChild(ad);
-      }
-      // split by outcome (owner, 21 Dec 2026); without outcome names (catalog not loaded) the activities sit directly
-      var outs = R.byOutcome(g.activities, names);
-      if (outs.length === 1 && outs[0].name === null) { g.activities.forEach(function (a) { activity(d, a); }); }
-      else {
-        outs.forEach(function (o) {
-          var od = el('details'), os = el('summary');
-          os.appendChild(el('span', 'nm', o.name || 'Other topics')); os.appendChild(counts(o.right, o.wrong));
-          od.appendChild(os);
-          o.activities.forEach(function (a) { activity(od, a); });
-          d.appendChild(od);
-        });
-      }
-      host.appendChild(d);
+      var outs = R.byOutcome(g.activities, names), plain = outs.length === 1 && outs[0].name === null;
+      outs.forEach(function (o) {
+        var d = el('details'), sm = el('summary');
+        sm.appendChild(el('span', 'nm', R.groupName(g.subject, g.year) + (plain ? '' : ' \u00b7 ' + (o.name || 'Other topics'))));
+        sm.appendChild(counts(o.right, o.wrong));
+        d.appendChild(sm);
+        o.activities.forEach(function (a) { activity(d, a); });
+        host.appendChild(d);
+      });
     });
   }
 
