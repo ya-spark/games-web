@@ -5,7 +5,8 @@
    module.exports for the node test (site/visibility.test.js). Used by index.html and trail.html. */
 (function (root) {
   'use strict';
-  var PLAYER_DEFAULT = 'qualified';   /* a list such as 'qualified', or 'everything' for every game */
+  var PLAYER_DEFAULT = 'qualified';   /* a list such as 'qualified', or 'everything' for every game. The game pages mirror it:
+                                          playerShowDefault in overlay/common/lib/web_product/web_catalog.dart (change both) */
   var SHOW_KEY = 'amc.show';
   var SHOW_STATES = ['qualified', 'testing', 'notyet'];
   var CHIPS = { testing: 'Under testing', notyet: 'Not yet qualified' };
