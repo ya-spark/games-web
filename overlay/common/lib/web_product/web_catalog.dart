@@ -5,6 +5,54 @@ import 'dart:convert';
 
 import 'web_platform.dart';
 
+// Which games a player may pick on a game page: the same rule as the homepage (site/visibility.js, window.AMCShow;
+// owner, 2026-12-21: "same rule everywhere in game"). Players see only `qualified` games; a developer picks more with the
+// homepage flag `?show=<list>`, which the homepage saves in localStorage `amc.show` (same origin, so the game pages read
+// it here). The game pages never read `?show=` themselves: the homepage owns setting it.
+
+/// The player rule. Mirrors PLAYER_DEFAULT in site/visibility.js: change both together. A list such as 'qualified', or
+/// 'everything' for every game.
+const String playerShowDefault = 'qualified';
+
+/// The localStorage key the homepage saves the developer's `?show=` choice in (SHOW_KEY in site/visibility.js).
+const String showStorageKey = 'amc.show';
+
+/// The state tokens of the rule, as in site/visibility.js (the catalog's `not_yet` is `notyet` here).
+const List<String> showStates = ['qualified', 'testing', 'notyet'];
+
+/// A `?show=` / `amc.show` value as a list of [showStates] (parseShow in site/visibility.js): comma list, `all` = all three,
+/// anything else ignored.
+List<String> parseShow(String? v) {
+  final out = <String>[];
+  for (final raw in (v ?? '').toLowerCase().split(',')) {
+    final t = raw.trim();
+    if (t == 'all') {
+      out
+        ..clear()
+        ..addAll(showStates);
+    } else if (showStates.contains(t) && !out.contains(t)) {
+      out.add(t);
+    }
+  }
+  return out;
+}
+
+/// The states a player sees now: the saved developer choice ([saved], else `amc.show` in storage) or the player default
+/// ('everything' = all of [showStates]; every known state maps to one of them, so that is every game).
+Set<String> shownStates({String? saved}) {
+  String? stored = saved;
+  if (stored == null) {
+    try {
+      stored = storageGet(showStorageKey);
+    } on Object {
+      stored = null; // storage blocked: the player rule
+    }
+  }
+  final list = parseShow(stored);
+  if (list.isNotEmpty) return list.toSet();
+  return (playerShowDefault == 'everything' ? showStates : parseShow(playerShowDefault)).toSet();
+}
+
 class CatalogGame {
   const CatalogGame({
     required this.slug,
@@ -15,6 +63,7 @@ class CatalogGame {
     this.minYear = 0,
     this.maxYear = 12,
     this.playable,
+    this.state,
   });
 
   final String slug;
@@ -28,6 +77,21 @@ class CatalogGame {
   final int maxYear;
 
   bool get isCraft => kind == 'craft';
+
+  /// The catalog `state` (`qualified`, `testing` or `not_yet`, scripts/make_catalog.py). Null = not known: an older
+  /// catalog, or a game of this build's own list (used when catalog.json cannot be read).
+  final String? state;
+
+  /// The state as a token of [showStates] (stateKey in site/visibility.js: an unknown value is `notyet`). Null when
+  /// [state] is not known.
+  String? get showState => state == null ? null : (state == 'qualified' || state == 'testing' ? state : 'notyet');
+
+  /// Shown under [shown] (from [shownStates]). A game with no known state is shown, so the menu never goes empty
+  /// because a field is missing (the homepage lists only catalog games, which always carry it).
+  bool visibleIn(Set<String> shown) {
+    final k = showState;
+    return k == null || shown.contains(k);
+  }
 
   /// B-13: topic keys this game can play (enough questions of its kinds), by year. Null = not known (an older
   /// catalog, or a game of this build's own list): the game is then treated as playable.
@@ -75,6 +139,7 @@ class WebCatalog {
             minYear: (g['minYear'] as num?)?.toInt() ?? 0,
             maxYear: (g['maxYear'] as num?)?.toInt() ?? 12,
             playable: _readPlayable(g['playable']),
+            state: g['state'] is String ? g['state'] as String : null,
           ));
         }
       }
@@ -93,8 +158,12 @@ class WebCatalog {
   }
 
   /// Craft games first, the ones made for [year] before the others (nearest year band first), then the Mind games.
-  /// A Craft game with nothing to play in [year] is left out (B-13), except the one on screen ([keepSlug], [keepGameId]).
-  List<CatalogGame> sorted(int? year, {String? keepSlug, String? keepGameId}) {
+  /// A Craft game with nothing to play in [year] is left out (B-13), and so is a game the homepage rule hides ([show],
+  /// default [shownStates]: qualified only, unless `amc.show` picks more), except the one on screen ([keepSlug],
+  /// [keepGameId]), which always stays.
+  List<CatalogGame> sorted(int? year, {String? keepSlug, String? keepGameId, Set<String>? show}) {
+    final shown = show ?? shownStates();
+    bool kept(CatalogGame g) => g.slug == keepSlug && g.gameId == keepGameId;
     int distance(CatalogGame g) {
       if (year == null) return g.minYear;
       if (year < g.minYear) return g.minYear - year;
@@ -104,9 +173,9 @@ class WebCatalog {
 
     final craft = [
       for (final g in games)
-        if (g.isCraft && (g.playsIn(year) || (g.slug == keepSlug && g.gameId == keepGameId))) g,
+        if (g.isCraft && (kept(g) || (g.playsIn(year) && g.visibleIn(shown)))) g,
     ];
-    final mind = [for (final g in games) if (!g.isCraft) g];
+    final mind = [for (final g in games) if (!g.isCraft && (kept(g) || g.visibleIn(shown))) g];
     final order = {for (var i = 0; i < craft.length; i++) craft[i]: i};
     craft.sort((a, b) {
       final d = distance(a).compareTo(distance(b));
