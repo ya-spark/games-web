@@ -29,8 +29,8 @@ Student report (owner, 2026-12-21, "on the device only"): the games also keep, o
 time, game, activity, level, question, the answer given when the game reports it, the right answer, right or wrong, time
 taken; newest 5000), active play time (`amc.active` by local hour, `amc.activeAct` by day and activity; counted only while
 the page is visible and was used in the last minute) and completions (`amc.done`: rounds, passed levels, known topics).
-No names or other personal details. `/report.html` (`site/report.html`, `site/report.js`) shows them and its "Clear report
-data" removes only these keys. Its active-time chart (Hour, Day, Week, Month) can be moved to a chosen date, week or month
+No names or other personal details. `/report.html` (`site/report.html`, `site/report.js`) shows them (no clear button, owner
+21 Dec 2026). Its active-time chart (Hour, Day, Week, Month) can be moved to a chosen date, week or month
 (date or month picker, Prev / Next, Today) and shows that period's total. Writer: `overlay/common/lib/web_product/web_report.dart` and `web_active.dart`.
 
 ## How it works
