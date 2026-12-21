@@ -364,7 +364,7 @@ void main() {
     expect(find.byKey(const Key('web.panel.stars')), findsOneWidget);
     await tester.tap(find.byKey(const Key('web.menu.home')));
     await tester.pump();
-    expect(navigated, ['/']);
+    expect(navigated, ['/go/']);
   });
 
   testWidgets('wide window: full bar and left panel, no menu button', (tester) async {

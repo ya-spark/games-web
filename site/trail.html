@@ -60,7 +60,7 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
 </head>
 <body>
 <header>
-  <a class="back" href="/">All games</a>
+  <a class="back" href="/go/">All games</a>
   <h1>My stars</h1>
   <label class="sr" for="yr">Year</label>
   <select id="yr"></select>
@@ -140,7 +140,7 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
       if (s === 'known') known++; else if (s === 'practising') prac++;
       var name = t.title || t.name || t.topic, label = name + ', ' + yearName(y) + ', ' + (s === 'fresh' ? 'new' : s);
       var g = svgEl('g', { class: 'star ' + s });
-      var a = svgEl('a', { href: slug ? '/learn/#/learn/' + t.subject + '/' + y + '/' + t.topic : './', 'aria-label': label });
+      var a = svgEl('a', { href: slug ? '/learn/#/learn/' + t.subject + '/' + y + '/' + t.topic : '/go/', 'aria-label': label });
       a.appendChild(svgEl('circle', { class: 'halo', cx: p.x, cy: p.y, r: 22, fill: 'none' }));
       a.appendChild(svgEl('circle', { class: 'core', cx: p.x, cy: p.y, r: 11 }));
       var tx = svgEl('text', { x: p.x, y: p.y + 30 }); tx.textContent = name.length > 22 ? name.slice(0, 21) + '…' : name;

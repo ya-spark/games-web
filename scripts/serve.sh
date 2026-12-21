@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Serve dist/ (landing page at /, games at /<slug>/) in the foreground. Ctrl+C stops it.
+# Serve dist/ (under-development page at /, games list at /go/, games at /<slug>/) in the foreground. Ctrl+C stops it.
 # Usage: scripts/serve.sh            env: PORT=8080 HOST=127.0.0.1 NO_OPEN=1
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/config.sh"

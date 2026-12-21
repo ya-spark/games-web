@@ -60,7 +60,7 @@
       ul.appendChild(li);
     });
     box.appendChild(ul);
-    var a = el('a', 'plink', 'My stars'); a.href = 'trail.html'; box.appendChild(a);
+    var a = el('a', 'plink', 'My stars'); a.href = '/trail.html'; box.appendChild(a);
     host.appendChild(box);
   }
   var api = { view: view, parseCoins: parseCoins, mount: mount };

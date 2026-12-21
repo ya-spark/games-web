@@ -17,7 +17,7 @@ The `/appgames/<name>/` pages are only test copies of the store apps and are bui
   moves to another band. The old build addresses (`/scout/ /ranger/ /champion/ /ember/ /presto/`, also under `/games/`) answer a
   redirect page that maps the old hash to the new address; their `build-info.json` keeps answering.
 - Caching (Cloudflare will be added): a game address is sent with `Cache-Control: private, no-cache` and `Vary: Cookie`; the
-  cache must bypass HTML (game pages, the landing, `/learn/`) or vary on the cookie `amc_year`, never cache them alone.
+  cache must bypass HTML (game pages, the root, `/go/`, `/learn/`) or vary on the cookie `amc_year`, never cache them alone.
 - Wording: `scripts/web_names.py` replaces the store app's name in each build's page head and manifest and fails when one of the
   seven words is left; `scripts/sync_rules.py` fails on them in the rules text; the studio name "Active Mind Craft" is the brand.
 - Tests: `python3 scripts/test_make_catalog.py`, `node site/progress.test.js`, `node ../scripts/serve-static.test.cjs`.
@@ -47,7 +47,7 @@ Needs Flutter (the version in game-factory's `.flutter-version`), Python 3, and 
 | Script | What it does |
 |---|---|
 | `scripts/setup.sh` | Checks tools and app checkouts (`CLONE=1` clones missing app repos; they are private). |
-| `scripts/run.sh [slug ...]` | Builds the games (default: all) and the landing page into `dist/`, then serves at `http://localhost:8080/`. |
+| `scripts/run.sh [slug ...]` | Builds the games (default: all) and the site pages (`/` placeholder, `/go/` games list) into `dist/`, then serves at `http://localhost:8080/`. |
 | `scripts/build.sh [slug ...]` | Build only (`--site` redoes just the landing page and `catalog.json`, no Flutter build). |
 | `scripts/serve.sh` | Serve what is in `dist/` (`PORT`, `HOST`, `NO_OPEN=1`). |
 | `scripts/stop.sh`, `scripts/restart.sh` | Stop the server; stop and run again. |
@@ -59,6 +59,14 @@ serve, `SITE_ONLY=1` or `NO_BUILD=1` to skip the watcher. On start it builds onl
 `/games/<slug>/`; the deploy builds with the real path.
 
 ## The landing page (`site/`) and the games-first flow (W6)
+
+**Under development (owner, 2026-12-21):** the site root `/` is a minimal noindex placeholder, `site/under-development.html`
+(inline CSS, no ads, no analytics, no links to the games), deployed as the root `index.html`. The games list below
+(`site/index.html`) is deployed as `go/index.html` and answered at `/go/` (noindex, canonical `/go/`, `Disallow: /go/` in
+`robots.txt`, left out of `sitemap.xml`; `go` is a reserved address). Every "All games" link (the game bar, My stars, the
+404 and old-address pages) goes to `/go/`. The list page uses root-absolute paths (`/catalog.json`, `/_site/...`,
+`/trail.html`) so it works from `/go/`. To make the list the home page again: deploy `site/index.html` at the root and
+point those links back to `/`.
 
 `site/index.html` is plain HTML and JavaScript (no Flutter) and shows the games only: Craft games sorted by the saved
 year (Scout for Years 0 to 6 first, then Ranger 7 to 10, Champion 11 to 12; nothing hidden), then a "Puzzles" section with

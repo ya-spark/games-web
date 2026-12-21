@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Build games and the landing page into dist/ for local use (builds under _b/<id>/, W8; serve with scripts/serve.sh, which uses the router).
+# Build games and the site pages into dist/ for local use (builds under _b/<id>/, W8; serve with scripts/serve.sh, which uses the router).
 # Usage: scripts/build.sh [slug ...]      default: every game in games.yaml
-#        scripts/build.sh --site          only redo the landing page and catalog.json (fast, no Flutter build)
-# The app checkouts are only read. Games that are not built are listed on the landing page
+#        scripts/build.sh --site          only redo the site pages and catalog.json (fast, no Flutter build)
+# The root / is the "under development" page (site/under-development.html); the games list is at /go/ (site/index.html).
+# The app checkouts are only read. Games that are not built are listed on the games list
 # (when live: true) but their cards will not open.
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/config.sh"
@@ -24,10 +25,11 @@ if [ "$site_only" = 0 ]; then
   done
 fi
 
-echo "==> Landing page"
-mkdir -p "$DIST_DIR/_site"
+echo "==> Site pages (/ under development, /go/ games list)"
+mkdir -p "$DIST_DIR/_site" "$DIST_DIR/go"
 python3 "$ROOT_DIR/scripts/make_catalog.py" --apps "$APPS_DIR" --games "$ROOT_DIR/games.yaml" --dist "$DIST_DIR/_b" --out "$DIST_DIR/catalog.json"
-cp "$ROOT_DIR/site/index.html" "$DIST_DIR/index.html"
+cp "$ROOT_DIR/site/under-development.html" "$DIST_DIR/index.html"
+cp "$ROOT_DIR/site/index.html" "$DIST_DIR/go/index.html"
 cp "$ROOT_DIR/site/trail.html" "$DIST_DIR/trail.html"
 cp "$ROOT_DIR/site/progress.js" "$DIST_DIR/_site/progress.js"
 cp "$ROOT_DIR/site/panel.js" "$DIST_DIR/_site/panel.js"
