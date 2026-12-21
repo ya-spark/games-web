@@ -20,7 +20,7 @@ const String reportActiveKey = 'amc.active';
 const String reportActiveActKey = 'amc.activeAct';
 const String reportDoneKey = 'amc.done';
 
-/// Every key of the report (the page's "Clear report data" removes these and nothing else).
+/// Every key of the report (read by the /report page).
 const List<String> reportKeys = [reportLogKey, reportActiveKey, reportActiveActKey, reportDoneKey];
 
 const int maxLogRecords = 5000;

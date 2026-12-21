@@ -167,9 +167,7 @@ dstDays(2026).forEach(function (x) {
 const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
 if (tz === 'Australia/Sydney' || tz === 'America/New_York') assert.strictEqual(dstDays(2026).length, 2, 'two clock changes in ' + tz);
 
-// clear removes the report keys only
-const removed = [];
-R.clear(function (k) { removed.push(k); });
-assert.deepStrictEqual(removed, ['amc.log', 'amc.active', 'amc.activeAct', 'amc.done']);
+// the report keys
+assert.deepStrictEqual(R.KEYS, ['amc.log', 'amc.active', 'amc.activeAct', 'amc.done']);
 
 console.log('report ok');

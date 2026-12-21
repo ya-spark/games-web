@@ -6,7 +6,7 @@
      amc.activeAct {"YYYY-MM-DD": {"<topic key>": seconds}}     active play per day and activity
      amc.done      [{t, e, g, k, d, n, of, s, st, ok}]          completions (difficulty, known, round, check)
    Plain script: window.AMCReport, and module.exports for the node test (node site/report.test.js). The page code is
-   in report.html; everything here is pure (no DOM) except clear(). */
+   in report.html; everything here is pure (no DOM). */
 (function (root) {
   'use strict';
   var KEYS = ['amc.log', 'amc.active', 'amc.activeAct', 'amc.done'];
@@ -294,16 +294,13 @@
       (h % 12 === 0 ? 12 : h % 12) + ':' + two(d.getMinutes()) + ' ' + (h < 12 ? 'am' : 'pm');
   }
 
-  /* Removes the report keys and nothing else. remove(key) is localStorage.removeItem. */
-  function clear(remove) { KEYS.forEach(function (k) { try { remove(k); } catch (e) { /* blocked */ } }); }
-
   var api = { KEYS: KEYS, parseList: parseList, parseMap: parseMap, load: load, hourKey: hourKey, dayKey: dayKey,
               parseHour: parseHour, parseDate: parseDate, monthKey: monthKey, startOfWeek: startOfWeek, buckets: buckets,
               series: series, period: period, sumRange: sumRange, step: step, canNext: canNext, totals: totals,
               activityTime: activityTime, splitKey: splitKey, groupName: groupName, namesFrom: namesFrom,
               topicName: topicName, gameName: gameName, diffName: diffName, groupAnswers: groupAnswers,
               doneText: doneText, doneScore: doneScore, doneList: doneList, fmtDuration: fmtDuration,
-              fmtAnswerTime: fmtAnswerTime, fmtDateTime: fmtDateTime, clear: clear };
+              fmtAnswerTime: fmtAnswerTime, fmtDateTime: fmtDateTime };
   root.AMCReport = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));

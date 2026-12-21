@@ -35,6 +35,9 @@ Future<String?> fetchText(String url) async {
 /// Leaves this build for another page (a different slug, or the catalog).
 void navigateTo(String url) => web.window.location.href = url;
 
+/// Opens a page (My stars, Report) in a new tab or window, so the game stays open (owner, 21 Dec 2026).
+void openInNewTab(String url) => web.window.open(url, '_blank');
+
 /// Rewrites the address bar without reloading, so a reload or a shared link reopens what is on screen.
 void replaceHash(String hash) {
   try {

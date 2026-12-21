@@ -15,6 +15,11 @@ final List<String> navigated = [];
 
 void navigateTo(String url) => navigated.add(url);
 
+/// Addresses opened through [openInNewTab], newest last (tests read this).
+final List<String> openedInNewTab = [];
+
+void openInNewTab(String url) => openedInNewTab.add(url);
+
 void replaceHash(String hash) {}
 
 void keepAddressAsIs() {}
