@@ -72,6 +72,48 @@ def free_packs(app_dir):
     return [p for p in index.get("packs", []) if not p.get("product_id") and p.get("status", "live") == "live"]
 
 
+def read_outcomes(hierarchy_yaml):
+    """{(subject, year, topic key): (outcome name, outcome position)} from game-content hierarchy.yaml (indent based, no yaml lib).
+    Only the outcome NAME and its order ship (for the /report page's headings, owner 21 Dec 2026); ids, strands and codes never do.
+    A topic key is the activity id, or its legacy_key for an old live activity."""
+    if hierarchy_yaml is None or not hierarchy_yaml.exists():
+        return {}
+    names, legacy, out = {}, {}, {}
+    section, act, subject, year, outcome, pos = None, None, None, None, None, 0
+    for raw in hierarchy_yaml.read_text().splitlines():
+        line = raw.split(" #", 1)[0].rstrip() if not raw.lstrip().startswith("#") else ""
+        if not line.strip():
+            continue
+        indent = len(line) - len(line.lstrip())
+        text = line.strip()
+        if indent == 0:
+            section = text.rstrip(":")
+            continue
+        if section == "outcomes" and indent == 2:
+            m = re.match(r'(out_\d+):\s*\{.*?name:\s*"([^"]*)"', text)
+            if m:
+                names[m.group(1)] = m.group(2)
+        elif section == "activities":
+            if indent == 2:
+                act = text.rstrip(":")
+            elif indent == 4 and act:
+                m = re.match(r"legacy_key:\s*\"?([a-z0-9_]+)\"?", text)
+                if m:
+                    legacy[act] = m.group(1)
+        elif section == "order":
+            if indent == 2:
+                subject, year = text.rstrip(":"), None
+            elif indent == 6 and text.rstrip(":").isdigit():
+                year, pos = int(text.rstrip(":")), 0
+            elif year is not None and text.startswith("- outcome:"):
+                outcome, pos = text.split(":", 1)[1].strip(), pos + 1
+            elif year is not None and outcome and text.startswith("activities:"):
+                for a in re.findall(r"act_\d+", text):
+                    if outcome in names:
+                        out[(subject, year, legacy.get(a, a))] = (names[outcome], pos)
+    return out
+
+
 def year_topics(app_dirs, gc_dir=None):
     """{year: [topic entries]} for every (subject, year, topic) with a free pack in any Craft app."""
     have, names, order = set(), {}, {}
@@ -109,6 +151,7 @@ def year_topics(app_dirs, gc_dir=None):
         order.setdefault((sj, yr), [])
         if tid not in [t for t, _ in order[(sj, yr)]]:
             order[(sj, yr)].append((tid, ""))
+    outcomes = read_outcomes(gc_dir / "hierarchy.yaml" if gc_dir is not None else None)
     out = {}
     for subj in ("maths", "english"):
         for (sj, yr), lst in sorted(order.items(), key=lambda kv: kv[0][1]):
@@ -116,10 +159,13 @@ def year_topics(app_dirs, gc_dir=None):
                 continue
             for tid, name in lst:
                 if (sj, yr, tid) in have:
-                    out.setdefault(yr, []).append({
+                    entry = {
                         "key": f"{sj}/{yr}/{tid}", "subject": sj, "topic": tid,
                         "title": name or tid.replace("_", " ").capitalize(),
-                    })
+                    }
+                    if (sj, yr, tid) in outcomes:
+                        entry["outcome"], entry["outcomeOrder"] = outcomes[(sj, yr, tid)]
+                    out.setdefault(yr, []).append(entry)
     # subjects other than maths and english (none today)
     for (sj, yr, tid) in sorted(have):
         if sj in ("maths", "english"):

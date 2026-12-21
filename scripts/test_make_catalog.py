@@ -109,6 +109,41 @@ def main():
     with tempfile.TemporaryDirectory() as t:
         r = run(Path(t), ["go"], [], [])  # /go/ is the games list
         assert r.returncode != 0 and "reserved" in r.stderr, r.stderr
+    # outcome names for the /report page come from game-content hierarchy.yaml; ids, strands and codes do not ship
+    sys.path.insert(0, str(HERE))
+    import make_catalog
+    with tempfile.TemporaryDirectory() as t:
+        h = Path(t) / "hierarchy.yaml"
+        h.write_text("""# comment
+version: 1
+outcomes:
+  out_0001: {name: "Whole-number computation", strand: str_001}
+  out_0002: {name: "Words", strand: str_007}   # a note
+activities:
+  act_0001:
+    name: "Place value"
+    codes: "N01"
+  act_0009:
+    name: "Spelling"
+    legacy: true
+    legacy_key: spelling_vocab
+order:
+  maths:
+    strands: [str_001]
+    years:
+      7:
+      - outcome: out_0001   # Whole-number computation
+        activities: [act_0001, act_0002]
+  english:
+    years:
+      7:
+      - outcome: out_0002
+        activities: [act_0009]
+""")
+        o = make_catalog.read_outcomes(h)
+        assert o == {("maths", 7, "act_0001"): ("Whole-number computation", 1), ("maths", 7, "act_0002"): ("Whole-number computation", 1),
+                     ("english", 7, "spelling_vocab"): ("Words", 1)}, o
+        assert make_catalog.read_outcomes(Path(t) / "missing.yaml") == {} and make_catalog.read_outcomes(None) == {}
     print("test_make_catalog.py: all passed")
 
 

@@ -51,6 +51,8 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
   .done li { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; display: grid; gap: 2px; }
   .done .w { color: var(--muted); font-size: .85rem; }
   .done .s { color: var(--glow); font-size: .9rem; }
+  h3.og { font-size: 1rem; margin: 14px 0 6px; color: var(--glow); }
+  details details details { background: var(--surface); }
   .more { margin: 8px 0 0; background: transparent; color: var(--ink); border: 1px solid #7C8FD6; border-radius: 999px; min-height: 40px; padding: 0 16px; font: inherit; cursor: pointer; }
   details { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; margin: 0 0 8px; }
   details details { background: var(--sky); margin: 0 10px 8px; border-radius: 12px; }
@@ -104,13 +106,13 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
 
   <section aria-labelledby="doneH">
     <h2 id="doneH">Completed</h2>
-    <ul class="done" id="done"></ul>
+    <div id="done"></div>
     <button type="button" class="more" id="doneMore" hidden>Show more</button>
   </section>
 
   <section aria-labelledby="ansH">
     <h2 id="ansH">Answers</h2>
-    <p class="note" id="ansSub">Open a subject, then an activity, to see each question.</p>
+    <p class="note" id="ansSub">Open a subject, then an outcome and an activity, to see each question.</p>
     <div id="ans"></div>
   </section>
 
@@ -176,15 +178,21 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
   }
 
   function drawDone() {
-    var ul = $('done'), list = R.doneList(data.done);
-    while (ul.firstChild) ul.removeChild(ul.firstChild);
-    if (!list.length) { ul.appendChild(el('li', null, 'Nothing completed yet. Rounds, passed levels and known topics show here.')); $('doneMore').hidden = true; return; }
-    list.slice(0, doneShown).forEach(function (r) {
-      var li = el('li');
-      li.appendChild(el('span', 'w', R.fmtDateTime(r.t) + ' · ' + R.gameName(names, r.g)));
-      li.appendChild(el('span', null, R.doneText(r, names)));
-      var sc = R.doneScore(r); if (sc) li.appendChild(el('span', 's', sc));
-      ul.appendChild(li);
+    var host = $('done'), list = R.doneList(data.done);
+    while (host.firstChild) host.removeChild(host.firstChild);
+    if (!list.length) { host.appendChild(el('p', 'note', 'Nothing completed yet. Rounds, passed levels and known topics show here.')); $('doneMore').hidden = true; return; }
+    // split by outcome (owner, 21 Dec 2026): one heading per subject, year and outcome
+    R.groupDone(list.slice(0, doneShown), names).forEach(function (g) {
+      host.appendChild(el('h3', 'og', g.title));
+      var ul = el('ul', 'done');
+      g.items.forEach(function (r) {
+        var li = el('li');
+        li.appendChild(el('span', 'w', R.fmtDateTime(r.t) + ' · ' + R.gameName(names, r.g)));
+        li.appendChild(el('span', null, R.doneText(r, names)));
+        var sc = R.doneScore(r); if (sc) li.appendChild(el('span', 's', sc));
+        ul.appendChild(li);
+      });
+      host.appendChild(ul);
     });
     $('doneMore').hidden = list.length <= doneShown;
   }
@@ -230,12 +238,12 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
   function drawAnswers() {
     var host = $('ans'), groups = R.groupAnswers(data.log), time = R.activityTime(data.activeAct);
     while (host.firstChild) host.removeChild(host.firstChild);
-    $('ansSub').textContent = groups.length ? 'Open a subject, then an activity, to see each question.' : 'No answers yet. Play a game with questions and they show here.';
+    $('ansSub').textContent = groups.length ? 'Open a subject, then an outcome and an activity, to see each question.' : 'No answers yet. Play a game with questions and they show here.';
     groups.forEach(function (g) {
       var d = el('details'), sm = el('summary');
       sm.appendChild(el('span', 'nm', R.groupName(g.subject, g.year))); sm.appendChild(counts(g.right, g.wrong));
       d.appendChild(sm);
-      g.activities.forEach(function (a) {
+      function activity(parent, a) {
         var ad = el('details'), as = el('summary');
         as.appendChild(el('span', 'nm', R.topicName(names, a.key)));
         if (time[a.key]) as.appendChild(el('span', 'ct mt', R.fmtDuration(time[a.key])));
@@ -243,8 +251,20 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
         ad.appendChild(as);
         // The table is built when the activity is first opened (a long log stays quick).
         ad.addEventListener('toggle', function () { if (ad.open && ad.childNodes.length === 1) ad.appendChild(answersTable(a, 100)); });
-        d.appendChild(ad);
-      });
+        parent.appendChild(ad);
+      }
+      // split by outcome (owner, 21 Dec 2026); without outcome names (catalog not loaded) the activities sit directly
+      var outs = R.byOutcome(g.activities, names);
+      if (outs.length === 1 && outs[0].name === null) { g.activities.forEach(function (a) { activity(d, a); }); }
+      else {
+        outs.forEach(function (o) {
+          var od = el('details'), os = el('summary');
+          os.appendChild(el('span', 'nm', o.name || 'Other topics')); os.appendChild(counts(o.right, o.wrong));
+          od.appendChild(os);
+          o.activities.forEach(function (a) { activity(od, a); });
+          d.appendChild(od);
+        });
+      }
       host.appendChild(d);
     });
   }
