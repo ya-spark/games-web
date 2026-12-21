@@ -253,7 +253,7 @@ class WebSidePanel extends StatelessWidget {
         OutlinedButton.icon(
           key: const Key('web.panel.myStars'),
           style: OutlinedButton.styleFrom(minimumSize: const Size(44, 44), shape: const StadiumBorder()),
-          onPressed: () => navigateTo('/trail.html'),
+          onPressed: () => openInNewTab('/trail.html'),
           icon: const Icon(Icons.auto_awesome, size: 18),
           label: const Text('My stars'),
         ),
@@ -261,7 +261,7 @@ class WebSidePanel extends StatelessWidget {
         OutlinedButton.icon(
           key: const Key('web.panel.report'),
           style: OutlinedButton.styleFrom(minimumSize: const Size(44, 44), shape: const StadiumBorder()),
-          onPressed: () => navigateTo('/report.html'),
+          onPressed: () => openInNewTab('/report.html'),
           icon: const Icon(Icons.bar_chart, size: 18),
           label: const Text('Report'),
         ),
@@ -625,7 +625,7 @@ class WebProgressStrip extends StatelessWidget {
             const SizedBox(width: 8),
             InkWell(
               key: const Key('web.strip.myStars'),
-              onTap: () => navigateTo('/trail.html'),
+              onTap: () => openInNewTab('/trail.html'),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 40, minWidth: 44),
                 child: Center(child: Text('My stars', style: _small(context, bold: true).copyWith(color: Theme.of(context).colorScheme.primary, decoration: TextDecoration.underline))),
@@ -634,7 +634,7 @@ class WebProgressStrip extends StatelessWidget {
             const SizedBox(width: 8),
             InkWell(
               key: const Key('web.strip.report'),
-              onTap: () => navigateTo('/report.html'),
+              onTap: () => openInNewTab('/report.html'),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 40, minWidth: 44),
                 child: Center(child: Text('Report', style: _small(context, bold: true).copyWith(color: Theme.of(context).colorScheme.primary, decoration: TextDecoration.underline))),

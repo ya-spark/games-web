@@ -88,10 +88,10 @@ void main() {
     expect(find.byType(GameScoreChip), findsNothing);
     expect(find.textContaining('Year'), findsNothing);
     expect(tester.getSize(find.byKey(const Key('game'))).width, lessThanOrEqualTo(1000));
-    // the student report sits next to My stars
+    // the student report sits next to My stars and opens in a new tab (owner, 21 Dec 2026)
     await tester.ensureVisible(find.byKey(const Key('web.panel.report')));
     await tester.tap(find.byKey(const Key('web.panel.report')));
-    expect(navigated.last, '/report.html');
+    expect(openedInNewTab.last, '/report.html');
     await pump(const Size(1099, 720));
     expect(find.byKey(const Key('web.panel.all')), findsNothing);
     await pump(const Size(390, 844));

@@ -60,9 +60,9 @@
       ul.appendChild(li);
     });
     box.appendChild(ul);
-    var a = el('a', 'plink', 'My stars'); a.href = '/trail.html'; box.appendChild(a);
+    var a = el('a', 'plink', 'My stars'); a.href = '/trail.html'; a.target = '_blank'; box.appendChild(a);
     box.appendChild(document.createTextNode(' \u00b7 '));
-    var rp = el('a', 'plink', 'Report'); rp.href = '/report.html'; box.appendChild(rp);
+    var rp = el('a', 'plink', 'Report'); rp.href = '/report.html'; rp.target = '_blank'; box.appendChild(rp);
     host.appendChild(box);
   }
   var api = { view: view, parseCoins: parseCoins, mount: mount };
