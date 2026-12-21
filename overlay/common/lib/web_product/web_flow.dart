@@ -57,7 +57,8 @@ String? _touchStreak(DateTime now) {
   return n >= 2 ? 'Streak: $n days in a row' : 'Day 1 of your streak. Come back tomorrow!';
 }
 
-/// The game after [currentId] in [catalog] order for [year] (games with nothing for the year are not in the list), or null.
+/// The game after [currentId] in [catalog] order for [year] (games with nothing for the year, and games the homepage rule
+/// hides, are not in the list: [WebCatalog.sorted]), or null.
 CatalogGame? pickNextGame(WebCatalog catalog, int? year, String currentId) {
   final cur = renamedGameIds[currentId] ?? currentId;
   final list = catalog.sorted(year);
