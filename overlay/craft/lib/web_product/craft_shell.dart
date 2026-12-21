@@ -926,7 +926,9 @@ class _CraftShellState extends State<CraftShell> {
   }
 
   /// The strip above a freshly picked topic, until its first answer: the three difficulty marks (green when done)
-  /// and the other games that also play this topic (a tap switches game on the same topic).
+  /// and a dropdown of the other games that also play this topic, each with its icon (owner, 2026-12-21: a dropdown of
+  /// the applicable games, not a row of buttons); a pick switches game on the same topic. The list follows the homepage
+  /// rule through [_otherGames].
   Widget _topicStrip(_Round r) {
     final t = r.topic!;
     final theme = Theme.of(context);
@@ -942,29 +944,39 @@ class _CraftShellState extends State<CraftShell> {
           DifficultyMarks(key: const Key('web.topicStrip.marks'), marks: marks, struggling: _struggleOf(t.key), covered: _coveredOf(t.key), active: r.step?.difficulty),
           if (others.isNotEmpty) ...[
             const SizedBox(width: 10),
-            Expanded(
-              child: ListView(
+            Flexible(
+              child: PopupMenuButton<MiniGame>(
                 key: const Key('web.alsoPlays'),
-                scrollDirection: Axis.horizontal,
-                children: [
-                  Center(child: Padding(padding: const EdgeInsets.only(right: 6), child: Text('Also plays this topic', style: theme.textTheme.labelMedium))),
+                tooltip: 'Other games that play this topic',
+                onSelected: (g) => _begin(g.id, topic: t),
+                itemBuilder: (_) => [
                   for (final g in others)
-                    Center(
-                      child: Padding(
-                        padding: const EdgeInsets.only(right: 6),
-                        child: ActionChip(
-                          key: Key('web.alsoPlays.${g.id}'),
-                          visualDensity: VisualDensity.compact,
-                          label: Text(g.id == quickQuizGame.id ? 'Learn' : g.title),
-                          onPressed: () => _begin(g.id, topic: t),
-                        ),
+                    PopupMenuItem<MiniGame>(
+                      key: Key('web.alsoPlays.${g.id}'),
+                      value: g,
+                      child: ListTile(
+                        dense: true,
+                        leading: webGameIcon(g.id),
+                        title: Text(g.id == quickQuizGame.id ? 'Learn' : g.title),
                       ),
                     ),
                 ],
+                child: Container(
+                  height: 32,
+                  padding: const EdgeInsets.only(left: 10, right: 4),
+                  decoration: ShapeDecoration(color: theme.colorScheme.surfaceContainerHighest, shape: const StadiumBorder()),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Flexible(
+                      child: Text('Also plays this topic (${others.length})',
+                          style: theme.textTheme.labelMedium, overflow: TextOverflow.ellipsis, maxLines: 1),
+                    ),
+                    const Icon(Icons.arrow_drop_down, size: 20),
+                  ]),
+                ),
               ),
             ),
-          ] else
-            const Spacer(),
+          ],
+          const Spacer(),
         ],
       ),
     );

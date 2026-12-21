@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:game_core/kit/kit.dart' show NextTopicIds;
 import 'package:APP_PKG/web_product/web_bar.dart' show DifficultyMarks;
+import 'package:APP_PKG/ui/kit/ds_art.dart' show DsGameArt;
 
 import 'package:APP_PKG/web_product/web_platform.dart';
 import 'package:APP_PKG/core/services.dart';
@@ -326,11 +327,23 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.byKey(const Key('web.topicStrip')), findsOneWidget);
     expect(find.byKey(const Key('web.topicStrip.marks')), findsOneWidget);
-    expect(find.text('Also plays this topic'), findsOneWidget);
-    final chips = find.byWidgetPredicate((w) => w is ActionChip && w.key.toString().contains('web.alsoPlays.'));
-    expect(chips, findsWidgets);
+    // a dropdown (not a row of buttons): closed, it lists nothing
+    expect(find.textContaining('Also plays this topic'), findsOneWidget);
+    expect(find.byWidgetPredicate((w) => w is ActionChip), findsNothing);
+    expect(find.byWidgetPredicate((w) => w is PopupMenuItem && w.key.toString().contains('web.alsoPlays.')), findsNothing);
+    await tester.tap(find.byKey(const Key('web.alsoPlays')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    final items = find.byWidgetPredicate((w) => w is PopupMenuItem && w.key.toString().contains('web.alsoPlays.'));
+    expect(items, findsWidgets);
+    // each game has its icon
+    expect(find.descendant(of: items.first, matching: find.byType(DsGameArt)), findsOneWidget);
     // it never lists the game being played (Learn)
     expect(find.byKey(const Key('web.alsoPlays.quick_quiz')), findsNothing);
+    // close it again without picking
+    await tester.tapAt(const Offset(5, 700));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
     // the strip goes with the first answer
     await _answer(tester, 1);
     expect(find.byKey(const Key('web.topicStrip')), findsNothing);

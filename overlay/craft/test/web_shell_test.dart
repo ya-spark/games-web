@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:APP_PKG/core/services.dart';
 import 'package:game_core/engine/engine.dart';
 import 'package:APP_PKG/ui/game_registry.dart';
+import 'package:APP_PKG/ui/kit/ds_art.dart' show DsGameArt;
 import 'package:APP_PKG/ui/quick_quiz_screen.dart';
 import 'package:APP_PKG/web_product/craft_shell.dart';
 import 'package:APP_PKG/web_product/web_state_model.dart';
@@ -498,6 +499,16 @@ void main() {
     await _pump(tester, state, year: 3);
     expect(find.byKey(const Key('web.bar.gameLabel')), findsOneWidget);
     expect(tester.widget<Text>(find.byKey(const Key('web.bar.gameName'))).data, ': Learn');
+  });
+
+  testWidgets('the Game menu shows each game with its icon', (tester) async {
+    final state = WebState();
+    await _pump(tester, state, year: 3);
+    await tester.tap(find.byKey(const Key('web.bar.game')));
+    await tester.pumpAndSettle();
+    final icons = find.byWidgetPredicate((w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('web.bar.game.icon.'));
+    expect(icons, findsWidgets);
+    expect(find.descendant(of: icons.first, matching: find.byType(DsGameArt)), findsOneWidget);
   });
 
   testWidgets('a game with no topic this year but one in another year: message, year buttons, a tap switches the year and opens its first topic',

@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 import 'package:game_core/engine/engine.dart' show Difficulty, DifficultyMode;
 
+import '../ui/kit/ds_art.dart';
 import 'web_catalog.dart';
 import 'web_shell_layout.dart' show webCompact;
 import 'web_platform.dart';
@@ -134,6 +135,10 @@ Future<int?> showYearDialog(BuildContext context, List<int> years, int? current,
       ),
     );
 
+/// A game's own tile art (the same icon as its homepage tile, `DsGameArt`), sized for a menu row. Learn is `quick_quiz`.
+Widget webGameIcon(String gameId, {Key? key, double size = 32}) =>
+    SizedBox(key: key, width: size, height: size, child: DsGameArt(gameId));
+
 /// Game menu: Learn, then every game (Craft games for the year first, Mind games last). A choice calls [onPick] or
 /// [onLearn]; the shell either switches in place (same build) or opens the other build.
 class GameMenuButton extends StatelessWidget {
@@ -170,7 +175,10 @@ class GameMenuButton extends StatelessWidget {
       },
       itemBuilder: (_) => [
         if (onLearn != null)
-          const PopupMenuItem<Object>(value: 'learn', child: ListTile(leading: Icon(Icons.menu_book_outlined), title: Text('Learn'), dense: true)),
+          PopupMenuItem<Object>(
+            value: 'learn',
+            child: ListTile(leading: webGameIcon('quick_quiz'), title: const Text('Learn'), dense: true),
+          ),
         for (var i = 0; i < games.length; i++) ...[
           if (i == firstMind) const PopupMenuDivider(),
           PopupMenuItem<Object>(
@@ -178,6 +186,7 @@ class GameMenuButton extends StatelessWidget {
             enabled: !(games[i].slug == currentSlug && games[i].gameId == currentGameId),
             child: ListTile(
               dense: true,
+              leading: webGameIcon(games[i].gameId, key: Key('web.bar.game.icon.${games[i].gameId}')),
               title: Text(games[i].title),
               subtitle: Text(games[i].isCraft ? 'Maths and English' : 'Puzzle'),
               selected: games[i].slug == currentSlug && games[i].gameId == currentGameId,
