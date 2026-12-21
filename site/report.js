@@ -195,18 +195,14 @@
     return (subject ? cap(subject) : 'Other') + (typeof year === 'number' ? ', ' + yearName(year) : '');
   }
 
-  /* Names from the catalog the site already fetches: {topics: {"<key>": title}, games: {"<id>": title},
-     outcomes: {"<key>": {name, order}}} (an activity's outcome, from the catalog's topic entries; owner 21 Dec 2026). */
+  /* Names from the catalog the site already fetches: {topics: {"<key>": title}, games: {"<id>": title}}. */
   function namesFrom(cat) {
-    var n = { topics: {}, games: {}, outcomes: {} };
+    var n = { topics: {}, games: {} };
     if (!isObj(cat)) return n;
     if (isObj(cat.years)) {
       Object.keys(cat.years).forEach(function (y) {
         (Array.isArray(cat.years[y]) ? cat.years[y] : []).forEach(function (t) {
           if (isObj(t) && typeof t.key === 'string' && typeof t.title === 'string') n.topics[t.key] = t.title;
-          if (isObj(t) && typeof t.key === 'string' && typeof t.outcome === 'string' && t.outcome) {
-            n.outcomes[t.key] = { name: t.outcome, order: typeof t.outcomeOrder === 'number' ? t.outcomeOrder : 1e9 };
-          }
         });
       });
     }
@@ -225,42 +221,6 @@
     return g || GAMES[id] || cap(String(id || '').replace(/_/g, ' '));
   }
   function diffName(d) { return DIFF[d] || ''; }
-  /* The outcome an activity key belongs to ({name, order}), or null when the catalog names none. */
-  function outcomeOf(names, k) { return (names && names.outcomes && k != null && names.outcomes[k]) || null; }
-
-  /* One subject group's activities split by outcome, in outcome order; activities with no outcome go last under
-     name null ("Other topics"). Each: {name, order, right, wrong, activities} (activities keep their order). */
-  function byOutcome(activities, names) {
-    var map = {}, out = [];
-    (activities || []).forEach(function (a) {
-      var o = outcomeOf(names, a.key), k = o ? o.name : '', b = map[k];
-      if (!b) { b = map[k] = { name: o ? o.name : null, order: o ? o.order : Infinity, right: 0, wrong: 0, activities: [] }; out.push(b); }
-      b.right += a.right; b.wrong += a.wrong; b.activities.push(a);
-    });
-    return out.sort(function (x, y) { return x.order - y.order || (x.name || '').localeCompare(y.name || ''); });
-  }
-
-  /* Completions (newest first) split by subject and year and outcome: [{key, title, items}], the group with the newest
-     completion first, items newest first. Titles: "Maths, Year 7 · Integers"; no outcome: "Maths, Year 7 · Other topics";
-     no topic at all: "Mixed topics". */
-  function groupDone(list, names) {
-    var map = {}, out = [];
-    (list || []).forEach(function (r) {
-      var key, title;
-      if (r.k == null || r.k === '') { key = '-'; title = 'Mixed topics'; }
-      else {
-        var sk = splitKey(r.k), o = outcomeOf(names, r.k);
-        key = sk.subject + '/' + (sk.year === null ? '' : sk.year) + '/' + (o ? o.name : '');
-        title = groupName(sk.subject, sk.year) + ' \u00b7 ' + (o ? o.name : 'Other topics');
-      }
-      var g = map[key];
-      if (!g) { g = map[key] = { key: key, title: title, last: 0, items: [] }; out.push(g); }
-      g.items.push(r);
-      if (r.t > g.last) g.last = r.t;
-    });
-    out.forEach(function (g) { g.items.sort(function (a, b) { return b.t - a.t; }); });
-    return out.sort(function (a, b) { return b.last - a.last; }).map(function (g) { return { key: g.key, title: g.title, items: g.items }; });
-  }
 
   /* The answers by subject and year, then by activity, newest first inside:
      [{key, name, right, wrong, activities: [{key, right, wrong, last, answers: [...]}]}]; groups and activities are
@@ -338,8 +298,7 @@
               parseHour: parseHour, parseDate: parseDate, monthKey: monthKey, startOfWeek: startOfWeek, buckets: buckets,
               series: series, period: period, sumRange: sumRange, step: step, canNext: canNext, totals: totals,
               activityTime: activityTime, splitKey: splitKey, groupName: groupName, namesFrom: namesFrom,
-              topicName: topicName, gameName: gameName, diffName: diffName, outcomeOf: outcomeOf, byOutcome: byOutcome, groupDone: groupDone,
-              groupAnswers: groupAnswers,
+              topicName: topicName, gameName: gameName, diffName: diffName, groupAnswers: groupAnswers,
               doneText: doneText, doneScore: doneScore, doneList: doneList, fmtDuration: fmtDuration,
               fmtAnswerTime: fmtAnswerTime, fmtDateTime: fmtDateTime };
   root.AMCReport = api;

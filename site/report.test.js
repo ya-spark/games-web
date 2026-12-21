@@ -55,7 +55,7 @@ assert.strictEqual(R.gameName(names, 'door_runner'), 'Door runner');
 assert.strictEqual(R.gameName(names, 'quick_quiz'), 'Learn');
 assert.strictEqual(R.gameName(names, 'judge_bot'), 'Judge bot');
 assert.strictEqual(R.groupName('maths', 7), 'Maths, Year 7'); assert.strictEqual(R.groupName('english', 0), 'English, Foundation');
-assert.deepStrictEqual(R.namesFrom(null), { topics: {}, games: {}, outcomes: {} });
+assert.deepStrictEqual(R.namesFrom(null), { topics: {}, games: {} });
 
 // drill-down: subject and year, then activity, newest first, with right and wrong counts
 const log = [
@@ -69,24 +69,6 @@ const g = R.groupAnswers(log);
 assert.deepStrictEqual(g.map(function (x) { return [x.key, x.right, x.wrong]; }), [['english/7', 1, 0], ['maths/7', 1, 2]]);
 assert.deepStrictEqual(g[1].activities.map(function (a) { return [a.key, a.right, a.wrong]; }), [['maths/7/a', 1, 1], ['maths/7/b', 0, 1]]);
 assert.deepStrictEqual(g[1].activities[0].answers.map(function (a) { return a.i; }), ['q3', 'q1']);
-
-// outcomes (owner, 21 Dec 2026): the drill-down and the completions are split by outcome
-const on = R.namesFrom({ years: { 7: [
-  { key: 'maths/7/a', title: 'A', outcome: 'Integers', outcomeOrder: 4 },
-  { key: 'maths/7/b', title: 'B', outcome: 'Whole-number computation', outcomeOrder: 1 },
-  { key: 'maths/7/c', title: 'C', outcome: 'Integers', outcomeOrder: 4 },
-  { key: 'maths/7/d', title: 'D', outcome: '' }] } });
-assert.deepStrictEqual(R.outcomeOf(on, 'maths/7/a'), { name: 'Integers', order: 4 });
-assert.strictEqual(R.outcomeOf(on, 'maths/7/d'), null); assert.strictEqual(R.outcomeOf(on, null), null); assert.strictEqual(R.outcomeOf(names, 'maths/7/ratios'), null);
-const bo = R.byOutcome([{ key: 'maths/7/d', right: 1, wrong: 0 }, { key: 'maths/7/c', right: 2, wrong: 1 }, { key: 'maths/7/b', right: 0, wrong: 3 },
-  { key: 'maths/7/a', right: 1, wrong: 1 }], on);
-assert.deepStrictEqual(bo.map(function (b) { return [b.name, b.right, b.wrong, b.activities.map(function (a) { return a.key; })]; }),
-  [['Whole-number computation', 0, 3, ['maths/7/b']], ['Integers', 3, 2, ['maths/7/c', 'maths/7/a']], [null, 1, 0, ['maths/7/d']]]);
-assert.deepStrictEqual(R.byOutcome([{ key: 'x', right: 1, wrong: 0 }], names).map(function (b) { return b.name; }), [null]); // no catalog outcomes
-const gd = R.groupDone([{ t: 5, k: 'maths/7/a' }, { t: 4, k: 'maths/7/b' }, { t: 3, k: 'maths/7/c' }, { t: 2, k: null }, { t: 1, k: 'maths/7/d' }], on);
-assert.deepStrictEqual(gd.map(function (g) { return [g.title, g.items.map(function (r) { return r.t; })]; }),
-  [['Maths, Year 7 \u00b7 Integers', [5, 3]], ['Maths, Year 7 \u00b7 Whole-number computation', [4]], ['Mixed topics', [2]],
-   ['Maths, Year 7 \u00b7 Other topics', [1]]]);
 
 // completions
 assert.strictEqual(R.doneText({ e: 'difficulty', d: 2, k: 'maths/7/ratios' }, names), 'Passed medium in Ratios and rates');
