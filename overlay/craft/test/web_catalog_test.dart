@@ -100,4 +100,32 @@ void visibilityTests() {
     expect(pickNextGame(catalog, null, 'mq')?.gameId, 'q');
     expect(pickNextGame(catalog, null, 't')?.gameId, 'q');
   });
+
+  // The other-games strip and the move to another game for the next topic (craft_shell `_otherGames`).
+  test('hiddenByCatalog follows the rule; no catalog, no entry or no state keeps the game', () {
+    memoryStorage.remove(showStorageKey);
+    expect(hiddenByCatalog(catalog, 'q'), isFalse);
+    expect(hiddenByCatalog(catalog, 't'), isTrue);
+    expect(hiddenByCatalog(catalog, 'n'), isTrue);
+    expect(hiddenByCatalog(catalog, 'none'), isFalse);
+    expect(hiddenByCatalog(catalog, 'missing'), isFalse);
+    expect(hiddenByCatalog(null, 't'), isFalse);
+    expect(hiddenByCatalog(catalog, 't', show: {'testing'}), isFalse);
+    expect(hiddenByCatalog(catalog, 'q', show: {'testing'}), isTrue);
+    memoryStorage[showStorageKey] = 'all';
+    expect(hiddenByCatalog(catalog, 'n'), isFalse);
+  });
+
+  test('hiddenByCatalog matches by kind and through renamed ids', () {
+    final c = WebCatalog.fromJson({
+      'games': [
+        {'slug': 'g', 'gameId': 'bridge_builder', 'title': 'B', 'from': 'S', 'kind': 'craft', 'state': 'testing'},
+        {'slug': 'm', 'gameId': 'mt', 'title': 'MT', 'from': 'E', 'kind': 'mind', 'state': 'testing'},
+      ],
+    });
+    expect(hiddenByCatalog(c, 'equation_builder', show: {'qualified'}), isTrue);
+    expect(hiddenByCatalog(c, 'bridge_builder', show: {'qualified'}), isTrue);
+    expect(hiddenByCatalog(c, 'mt', show: {'qualified'}, kind: 'craft'), isFalse);
+    expect(hiddenByCatalog(c, 'mt', show: {'qualified'}, kind: 'mind'), isTrue);
+  });
 }

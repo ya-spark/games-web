@@ -4,6 +4,7 @@
 import 'dart:convert';
 
 import 'web_platform.dart';
+import 'web_state_model.dart' show renamedGameIds;
 
 // Which games a player may pick on a game page: the same rule as the homepage (site/visibility.js, window.AMCShow;
 // owner, 2026-12-21: "same rule everywhere in game"). Players see only `qualified` games; a developer picks more with the
@@ -199,6 +200,23 @@ class WebCatalog {
     }
     return best?.slug;
   }
+}
+
+/// True when the homepage rule hides game [gameId] of this build ([show], default [shownStates]), so a game page must
+/// not offer it (the other-games strip, the move to another game for the next topic). Matched by id, also through
+/// [renamedGameIds], and by [kind] when given. Not hidden (false) when [catalog] is null (not read yet, or failed), or
+/// when no matching entry carries a state: the same rule as a game with no state in the menu ([CatalogGame.visibleIn]).
+/// The caller keeps the game on screen and Learn itself.
+bool hiddenByCatalog(WebCatalog? catalog, String gameId, {Set<String>? show, String? kind}) {
+  if (catalog == null) return false;
+  final id = renamedGameIds[gameId] ?? gameId;
+  final known = [
+    for (final g in catalog.games)
+      if ((kind == null || g.kind == kind) && (g.gameId == gameId || (renamedGameIds[g.gameId] ?? g.gameId) == id) && g.showState != null) g,
+  ];
+  if (known.isEmpty) return false;
+  final shown = show ?? shownStates();
+  return !known.any((g) => g.visibleIn(shown));
 }
 
 Future<WebCatalog?>? _catalogOnce;

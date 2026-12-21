@@ -215,6 +215,9 @@ class _CraftShellState extends State<CraftShell> {
   @override
   void initState() {
     super.initState();
+    loadWebCatalog().then((c) {
+      if (c != null && mounted) setState(() => _catalog = c);
+    });
     final l = widget.launch;
     _gameId = l.gameId ?? _quiz;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -491,12 +494,29 @@ class _CraftShellState extends State<CraftShell> {
   GameOffers _gameOffers(MiniGame game, int year) =>
       GameOffers(game.id, game.id == quickQuizGame.id ? 'Learn' : game.title, _offersFor(game, year));
 
-  /// The games a player can be moved to, in catalog order, Learn last (`planNextTopic` tries them in this order).
-  List<MiniGame> get _otherGames => [
-        for (final e in appGames.entries)
-          if (_webPlayable(e.game) && e.game.id != quickQuizGame.id && !e.game.standalone && e.modes?.contains(MiniGameMode.game) != false) e.game,
-        quickQuizGame,
-      ];
+  /// The games a player can be moved to, in catalog order, Learn last (`planNextTopic` tries them in this order). A game
+  /// the homepage rule hides is left out (owner, 2026-12-21: same rule everywhere in the game page), except the one on
+  /// screen; Learn always stays.
+  List<MiniGame> get _otherGames {
+    final hide = _hiddenGame();
+    return [
+      for (final e in appGames.entries)
+        if (_webPlayable(e.game) && e.game.id != quickQuizGame.id && !e.game.standalone && e.modes?.contains(MiniGameMode.game) != false && !hide(e.game.id)) e.game,
+      quickQuizGame,
+    ];
+  }
+
+  /// The site's catalog (null until read, or when the read failed: then no game is hidden).
+  WebCatalog? _catalog;
+
+  /// Whether the homepage rule hides game [id] here (`hiddenByCatalog`); never the game on screen nor Learn. The
+  /// rule's states are read once per call.
+  bool Function(String id) _hiddenGame() {
+    final c = _catalog;
+    if (c == null) return (_) => false;
+    final shown = shownStates();
+    return (id) => id != _gameId && id != quickQuizGame.id && hiddenByCatalog(c, id, show: shown, kind: 'craft');
+  }
 
   String _titleOfKey(int year, String key) => _topicOfKey(year, key)?.title ?? 'the next activity';
 
@@ -1061,11 +1081,13 @@ class _CraftShellState extends State<CraftShell> {
     }
     if (session == null && game.id != quickQuizGame.id) {
       // No Quick quiz here: propose the games that can run this topic instead.
+      final hide = _hiddenGame();
       final alts = <MiniGame>[
         for (final e in appGames.entries)
           if (_webPlayable(e.game) &&
               e.game.id != quickQuizGame.id &&
               e.game.id != game.id &&
+              !hide(e.game.id) &&
               e.modes?.contains(MiniGameMode.game) != false &&
               _session(e.game, subject, year, t?.id) != null)
             e.game,
