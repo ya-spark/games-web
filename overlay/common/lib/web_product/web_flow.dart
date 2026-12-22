@@ -83,6 +83,8 @@ class WebRoundFlow extends RoundFlow {
     this.onProposalStop,
     this.onProposalShown,
     this.startAtOnce = false,
+    this.keepsStars = true,
+    this.onRoundNotKept,
     this.fallback = const [],
   }) {
     loadWebCatalog().then((c) {
@@ -91,6 +93,11 @@ class WebRoundFlow extends RoundFlow {
       notifyListeners();
     });
   }
+
+  /// False for Revise and Timed test rounds: they never touch the stars, best score or streak; the shell records them
+  /// in the student report instead ([onRoundNotKept]).
+  final bool keepsStars;
+  final VoidCallback? onRoundNotKept;
 
   final String currentGameId;
   final int? Function() year;
@@ -145,6 +152,10 @@ class WebRoundFlow extends RoundFlow {
 
   @override
   String? recordRound({required String gameId, required int stars, int? score}) {
+    if (!keepsStars) {
+      onRoundNotKept?.call();
+      return null;
+    }
     final also = <String>[];
     for (final g in _catalog?.games ?? const <CatalogGame>[]) {
       if (g.gameId != gameId && (renamedGameIds[g.gameId] ?? g.gameId) == (renamedGameIds[gameId] ?? gameId)) also.add(g.gameId);

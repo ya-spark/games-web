@@ -2,7 +2,7 @@
 // the Craft and Mind shells can both use them (the Mind shell shows only the Game menu). All state is passed in; the
 // shells decide what a choice does.
 import 'package:flutter/material.dart';
-import 'package:game_core/engine/engine.dart' show Difficulty, DifficultyMode;
+import 'package:game_core/engine/engine.dart' show Difficulty, DifficultyMode, PlayFlow;
 
 import '../ui/kit/ds_art.dart';
 import 'web_catalog.dart';
@@ -18,6 +18,7 @@ class BarColors {
   static const year = Color(0xFF1565C0);
   static const topic = Color(0xFF00897B);
   static const difficulty = Color(0xFF3949AB);
+  static const flow = Color(0xFF5D4037);
   static const known = Color(0xFF2E7D32);
 
   /// "I know this" (Skipped): grey-blue, never green (owner, 21 Dec 2026).
@@ -772,6 +773,62 @@ class DifficultyButton extends StatelessWidget {
             ),
           );
           if (m != null) onPick(m);
+        },
+      );
+}
+
+/// The play flow picker next to the difficulty selector (owner, 22 Dec 2026): Practice (default), Revise, and, only on a
+/// game that has one, the Timed test.
+class FlowButton extends StatelessWidget {
+  const FlowButton({super.key, required this.flow, required this.timedAvailable, required this.onPick});
+  final PlayFlow flow;
+  final bool timedAvailable;
+  final ValueChanged<PlayFlow> onPick;
+
+  static String label(PlayFlow f) => switch (f) {
+        PlayFlow.practice => 'Practice',
+        PlayFlow.revise => 'Revise',
+        PlayFlow.timed => 'Timed test',
+      };
+
+  @override
+  Widget build(BuildContext context) => BarButton(
+        key: const Key('web.flow.button'),
+        color: BarColors.flow,
+        icon: flow == PlayFlow.timed ? Icons.timer_outlined : (flow == PlayFlow.revise ? Icons.replay : Icons.fitness_center),
+        label: label(flow),
+        onPressed: () async {
+          final picked = await showDialog<PlayFlow>(
+            context: context,
+            builder: (ctx) => SimpleDialog(
+              key: const Key('web.flow.dialog'),
+              title: const Text('How to play'),
+              children: [
+                RadioGroup<PlayFlow>(
+                  groupValue: flow,
+                  onChanged: (v) => Navigator.of(ctx).pop(v),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (final f in PlayFlow.values)
+                        if (f != PlayFlow.timed || timedAvailable)
+                          RadioListTile<PlayFlow>(
+                            key: Key('web.flow.option.${f.name}'),
+                            value: f,
+                            title: Text(label(f)),
+                            subtitle: Text(switch (f) {
+                              PlayFlow.practice => 'New questions that move you on',
+                              PlayFlow.revise => 'Questions from work you completed',
+                              PlayFlow.timed => 'A test against the clock',
+                            }),
+                          ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          );
+          if (picked != null) onPick(picked);
         },
       );
 }

@@ -5,6 +5,8 @@
      amc.active    {"YYYY-MM-DDTHH": seconds}                   active play per local hour
      amc.activeAct {"YYYY-MM-DD": {"<topic key>": seconds}}     active play per day and activity
      amc.done      [{t, e, g, k, d, n, of, s, st, ok}]          completions (difficulty, known, round, check)
+   Answers and rounds of a Revise or Timed test round carry f: 'revise' | 'timed' (absent = Practice); they are shown
+   in their own sections and left out of the Practice numbers.
    Plain script: window.AMCReport, and module.exports for the node test (node site/report.test.js). The page code is
    in report.html; everything here is pure (no DOM). */
 (function (root) {
@@ -184,6 +186,19 @@
     return out;
   }
 
+  /* The Practice records of amc.log or amc.done: those with no flow. */
+  function practiceOnly(list) { return (list || []).filter(function (r) { return isObj(r) && !r.f; }); }
+
+  /* The rounds of one flow ('revise' or 'timed'), newest first, with their totals. A round left early has no stars. */
+  function flowRounds(done, flow) {
+    var out = { rounds: [], right: 0, asked: 0, stars: 0 };
+    out.rounds = doneList(done).filter(function (r) { return r.f === flow && r.e === 'round'; });
+    out.rounds.forEach(function (r) {
+      out.right += secondsOf(r.n); out.asked += secondsOf(r.of); out.stars += secondsOf(r.st);
+    });
+    return out;
+  }
+
   /* "maths/7/ratios" -> {subject, year, topic}; anything else keeps the whole key as the topic. */
   function splitKey(k) {
     var m = /^([^/]+)\/(\d+)\/(.+)$/.exec(String(k || ''));
@@ -299,7 +314,8 @@
               series: series, period: period, sumRange: sumRange, step: step, canNext: canNext, totals: totals,
               activityTime: activityTime, splitKey: splitKey, groupName: groupName, namesFrom: namesFrom,
               topicName: topicName, gameName: gameName, diffName: diffName, groupAnswers: groupAnswers,
-              doneText: doneText, doneScore: doneScore, doneList: doneList, fmtDuration: fmtDuration,
+              doneText: doneText, doneScore: doneScore, doneList: doneList,
+              practiceOnly: practiceOnly, flowRounds: flowRounds, fmtDuration: fmtDuration,
               fmtAnswerTime: fmtAnswerTime, fmtDateTime: fmtDateTime };
   root.AMCReport = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

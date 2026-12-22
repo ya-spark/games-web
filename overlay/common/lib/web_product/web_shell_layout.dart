@@ -80,6 +80,7 @@ class WebPanelsLayout extends StatefulWidget {
     this.gameId,
     this.yearTopicKeys = const [],
     this.showStrip = true,
+    this.keepBest = true,
     this.bestOut,
     required this.child,
   });
@@ -93,6 +94,9 @@ class WebPanelsLayout extends StatefulWidget {
   /// The one-line strip of stars above the game on a narrow, tall window. The top bar's menu turns it off on a phone
   /// (the same numbers are in the menu's panel).
   final bool showStrip;
+
+  /// False while a Revise or Timed test round plays: its score is never kept as the best.
+  final bool keepBest;
 
   /// Told the best score of [gameId] whenever it changes (the phone top bar shows it).
   final ValueNotifier<int?>? bestOut;
@@ -131,7 +135,7 @@ class _WebPanelsLayoutState extends State<WebPanelsLayout> {
   /// The best of a game is the highest score seen: kept on this device (`amc.best.<id>`), shown in the panel and the bar.
   void _keepBest() {
     final id = widget.gameId;
-    if (id == null) return;
+    if (id == null || !widget.keepBest) return;
     final cand = math.max(_board.score ?? 0, _board.best ?? 0);
     if (cand <= 0) return;
     if ((readBest(storageGet, id) ?? 0) < cand) storageSet('$bestKeyPrefix$id', '$cand');

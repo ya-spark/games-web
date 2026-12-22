@@ -10,7 +10,7 @@ import 'package:flutter/services.dart';
 
 import '../core/services.dart';
 import 'package:game_core/engine/engine.dart';
-import 'package:game_core/kit/kit.dart' show RoundFlowScope, NextTopicScreen, GameToastLayer, GameToastMessage;
+import 'package:game_core/kit/kit.dart' show RoundFlowScope, NextTopicScreen, GameToastLayer, GameToastMessage, roundStars;
 import 'package:game_core/kit/kit.dart' show LessonScreen, TopicLessonPage;
 import '../ui/game_registry.dart';
 import '../ui/kit/ds_art.dart';
@@ -19,6 +19,7 @@ import 'web_bar.dart';
 import 'web_catalog.dart';
 import 'web_flow.dart';
 import 'web_link.dart';
+import 'web_play_flows.dart';
 import 'web_platform.dart';
 import 'web_progress_view.dart' show activityMastered, autoKey, difficultyKey;
 import 'web_active.dart' show currentActivity;
@@ -71,7 +72,15 @@ class WebLinkLaunch {
 
 /// One round on screen: the game, its session and the topic it plays (null topic = a mixed round of [mixed]).
 class _Round {
-  _Round(this.game, this.session, this.topic, this.mixed, this.epoch, {this.step, this.startAtOnce = false});
+  _Round(this.game, this.session, this.topic, this.mixed, this.epoch,
+      {this.step, this.startAtOnce = false, this.flow = PlayFlow.practice, this.timeLimit, this.flowTopic, this.flowDifficulty});
+
+  /// Revise and Timed test rounds have no [topic], [mixed] or [step]: nothing of them counts for Practice. [flowTopic]
+  /// and [flowDifficulty] are what the student chose (null: Auto), for the report.
+  final PlayFlow flow;
+  final Duration? timeLimit;
+  final String? flowTopic;
+  final Difficulty? flowDifficulty;
 
   /// Started by the next-topic countdown (or Go now): the game skips its intro and begins at once.
   final bool startAtOnce;
@@ -102,13 +111,12 @@ class _Round {
 
 /// Games whose run goes on until the student passes (8 of the last 10): they ask the session for more questions
 /// (`QuizSession.extend`). A game is added here when it is reworked to the endless run (docs/queue/auto-select-per-game.md).
-const Set<String> _endlessGames = {'door_runner'};
+const Set<String> _endlessGames = {'door_runner', _examDesk};
 
-/// Games whose round has its own length, whatever the caller asks: Exam desk is a 20-question test (its first 6 are the
-/// non-calculator part; games/exam_desk/docs/SPEC.md).
-const Map<String, int> _roundSize = {'exam_desk': 20};
+/// The only game with a Timed test (games/exam_desk/docs/SPEC.md).
+const String _examDesk = 'exam_desk';
 
-enum _Screen { playing, needYear, allDone, ended, empty, unsupported, topicPage, nextTopic }
+enum _Screen { playing, needYear, allDone, ended, empty, unsupported, topicPage, nextTopic, flowSetup }
 
 /// A topic's lesson on screen over the quiz area: [first] is the automatic first visit (Skip and finishing are
 /// remembered); otherwise it was opened with the bar's Lesson button and closing it changes nothing.
@@ -222,6 +230,15 @@ class _CraftShellState extends State<CraftShell> {
   bool _proposalShown = false;
   bool _proposalStopped = false;
   final Map<String, List<ActivityOffer>> _offersCache = {};
+
+  /// Practice, Revise or Timed test (owner, 22 Dec 2026), and the choices of the setup screen (null: Auto).
+  PlayFlow _playFlow = PlayFlow.practice;
+  String? _flowTopic;
+  Difficulty? _flowDifficulty;
+  int _flowMinutes = kTimedLengths.keys.first;
+
+  /// Auto select was on when the student left Practice: "back to Practice" goes back to it.
+  bool _autoBeforeFlow = false;
 
   /// The toast on the playing screen (struggle ladder: "Let's try a bit easier"), hidden by itself.
   GameToastMessage? _toast;
@@ -396,7 +413,7 @@ class _CraftShellState extends State<CraftShell> {
   }
 
   /// One answer into the student report (`amc.log`).
-  void _logAnswer(String gameId, AnswerResult res, QuizSession s, {bool check = false}) {
+  void _logAnswer(String gameId, AnswerResult res, QuizSession s, {bool check = false, PlayFlow flow = PlayFlow.practice}) {
     final i = s.index - 1;
     final item = res.item ?? (i >= 0 && i < s.items.length ? s.items[i] : null);
     if (item == null) return;
@@ -411,25 +428,34 @@ class _CraftShellState extends State<CraftShell> {
         timeMs: res.timeMs,
         hinted: res.hinted,
         timedOut: res.timedOut,
-        check: check));
+        check: check,
+        flow: _flowName(flow)));
   }
 
-  /// The round of [r] into the student report (`amc.done`), once, when at least one question was answered.
-  void _logRound(_Round r) {
+  static String? _flowName(PlayFlow f) => f == PlayFlow.practice ? null : f.name;
+
+  /// The round of [r] into the student report (`amc.done`), once, when at least one question was answered. A Revise or
+  /// Timed test round has its own stars, only when it was played to its end ([ended], or every question answered).
+  void _logRound(_Round r, {bool ended = false}) {
     if (r.logged) return;
     final rep = r.session.report;
     if (rep.answered <= 0) return;
     r.logged = true;
+    final practice = r.flow == PlayFlow.practice;
+    final stars = practice
+        ? rep.stars
+        : (ended || r.session.finished ? roundStars(correct: rep.correct, total: rep.answered) : null);
     _report((g, s) => logDone(g, s,
         at: DateTime.now(),
         kind: DoneKind.round,
         gameId: r.game.id,
-        topic: r.topic?.key,
-        difficulty: r.step?.difficulty.itemValue,
+        topic: practice ? r.topic?.key : r.flowTopic,
+        difficulty: (practice ? r.step?.difficulty : r.flowDifficulty)?.itemValue,
         right: rep.correct,
         asked: rep.answered,
         score: r.score,
-        stars: rep.stars));
+        stars: stars,
+        flow: _flowName(r.flow)));
   }
 
   QuizSession? _session(MiniGame game, String subject, int year, String? topic, {int? count, int? minPool, Difficulty? difficulty}) {
@@ -458,7 +484,7 @@ class _CraftShellState extends State<CraftShell> {
             ? (game.id == quickQuizGame.id ? null : game.canPlay)
             : (p) => p.item.difficulty == difficulty.itemValue && (game.id == quickQuizGame.id || game.canPlay(p)),
         topic: topic,
-        count: _roundSize[game.id] ?? count ?? 10,
+        count: count ?? 10,
         minPool: minPool ?? (game.id == quickQuizGame.id ? 1 : game.minPool),
         gameId: game.id,
         // Exam-only items (two-answer questions, questions that need their figure) go only to games that show them.
@@ -647,6 +673,7 @@ class _CraftShellState extends State<CraftShell> {
   /// supports that is not done at easy, then on round the circle, or only the hard-set difficulty. When this game has
   /// nothing left, the next-topic screen says so and proposes another game or Learn.
   Future<void> _beginAuto({String? gameId, bool lessonChecked = false, int? count}) async {
+    if (_divertToFlow(gameId ?? _gameId)) return;
     final year = widget.year;
     if (year == null) {
       setState(() => _screen = _Screen.needYear);
@@ -1119,6 +1146,7 @@ class _CraftShellState extends State<CraftShell> {
   /// Starts a round of [gameId]. With no [topic] the default is used (the last topic of this game, else the first
   /// topic of the year that is not known).
   void _begin(String gameId, {TopicRef? topic, String? mixed, bool lessonChecked = false, int? count, Difficulty? difficulty}) {
+    if (_divertToFlow(gameId)) return;
     // Choosing anything by hand leaves Auto select (the player can come back to it from the activity list at any time).
     _auto = false;
     _autoStep = null;
@@ -1254,6 +1282,121 @@ class _CraftShellState extends State<CraftShell> {
     });
   }
 
+  // ---- Revise and Timed test (web_play_flows.dart) --------------------------------------------------------------------
+
+  /// In Revise or Timed test every way into a game ends on the setup screen. The Timed test exists in Exam desk only:
+  /// any other game goes back to Practice.
+  bool _divertToFlow(String gameId) {
+    if (_playFlow == PlayFlow.timed && _gameFor(gameId).id != _examDesk) _playFlow = PlayFlow.practice;
+    if (_playFlow == PlayFlow.practice) return false;
+    _showSetup(gameId);
+    return true;
+  }
+
+  void _showSetup(String gameId) {
+    _auto = false;
+    _autoStep = null;
+    _clearProposal();
+    setState(() {
+      _gameId = _gameFor(gameId).id;
+      _round = null;
+      _lessonView = null;
+      _toast = null;
+      _screen = widget.year == null ? _Screen.needYear : _Screen.flowSetup;
+    });
+  }
+
+  void _setFlow(PlayFlow f) {
+    if (f == PlayFlow.timed && _gameFor(_gameId).id != _examDesk) return;
+    if (f != PlayFlow.practice) {
+      if (_playFlow == PlayFlow.practice) _autoBeforeFlow = _auto;
+      _playFlow = f;
+      _showSetup(_gameId);
+      return;
+    }
+    if (_playFlow == PlayFlow.practice) return;
+    _playFlow = f;
+    _autoBeforeFlow ? _beginAuto() : _begin(_gameId);
+  }
+
+  /// The completed work of the game on screen, and the choices narrowed to what is in it.
+  ({List<PoolItem> all, List<PoolItem> chosen, List<TopicRef> topics, List<Difficulty> difficulties, int questions}) _flowChoices() {
+    final year = widget.year!;
+    final all = completedPool(widget.open, _gameFor(_gameId), year, _autoProgress);
+    final keys = {for (final p in all) '${p.subject}/$year/${p.topic}'};
+    final topics = [for (final t in _topicsOf(year)) if (keys.contains(t.key)) t];
+    if (!keys.contains(_flowTopic)) _flowTopic = null;
+    final ofTopic = narrowPool(all, topic: _flowTopic);
+    final difficulties = [
+      for (final d in Difficulty.values)
+        if (ofTopic.any((p) => p.item.difficulty == d.itemValue)) d,
+    ];
+    if (!difficulties.contains(_flowDifficulty)) _flowDifficulty = null;
+    final chosen = narrowPool(ofTopic, difficulty: _flowDifficulty);
+    final want = _playFlow == PlayFlow.timed ? kTimedLengths[_flowMinutes]! : kReviseQuestions;
+    return (all: all, chosen: chosen, topics: topics, difficulties: difficulties, questions: min(want, chosen.length));
+  }
+
+  /// A Revise or Timed test round with the choices in force.
+  void _startFlowRound() {
+    final year = widget.year;
+    if (year == null || _playFlow == PlayFlow.practice) return;
+    final c = _flowChoices();
+    if (c.questions < kFlowMinQuestions) {
+      _showSetup(_gameId);
+      return;
+    }
+    final game = _gameFor(_gameId);
+    final session = QuizSession(
+      items: spreadPick(c.chosen, c.questions, asked: _asked.order, random: Random()),
+      progress: ChildProgress(recent: _asked.order),
+      packs: widget.packs,
+      rewardsConfig: const RewardsConfig(weeklyCapPerChild: 0),
+      today: 0,
+      gameId: game.id,
+      rules: SkillRules.forYear(year),
+    );
+    final timed = _playFlow == PlayFlow.timed;
+    setState(() {
+      _screen = _Screen.playing;
+      // The setup screen's Start is the start: the game skips its own intro.
+      _round = _Round(game, session, null, null, ++_epoch,
+          startAtOnce: true,
+          flow: _playFlow,
+          timeLimit: timed ? Duration(minutes: _flowMinutes) : null,
+          flowTopic: _flowTopic,
+          flowDifficulty: _flowDifficulty);
+    });
+  }
+
+  Widget _flowSetup() {
+    final c = _flowChoices();
+    if (c.all.length < kFlowMinQuestions) {
+      return _Centered(
+        title: 'Complete a topic in Practice first',
+        text: 'Revise and Timed test ask only work you have completed.',
+        child: FilledButton(
+          key: const Key('web.flow.backToPractice'),
+          onPressed: () => _setFlow(PlayFlow.practice),
+          child: const Text('Back to Practice'),
+        ),
+      );
+    }
+    return FlowSetup(
+      timed: _playFlow == PlayFlow.timed,
+      topics: c.topics,
+      topic: _flowTopic,
+      difficulties: c.difficulties,
+      difficulty: _flowDifficulty,
+      minutes: _flowMinutes,
+      questions: c.questions,
+      onTopic: (v) => setState(() => _flowTopic = v),
+      onDifficulty: (v) => setState(() => _flowDifficulty = v),
+      onMinutes: (v) => setState(() => _flowMinutes = v),
+      onStart: _startFlowRound,
+    );
+  }
+
   TopicRef? get _current =>
       _screen == _Screen.unsupported
           ? _unsupported?.topic
@@ -1305,6 +1448,7 @@ class _CraftShellState extends State<CraftShell> {
 
   List<Widget> _actions() {
     final year = widget.year;
+    final practice = _playFlow == PlayFlow.practice;
     final topics = year == null ? const <TopicRef>[] : _gameTopics(_gameId, year);
     final cur = _current;
     final known = cur != null && widget.state.statusOf(cur.key) == TopicStatus.known;
@@ -1326,7 +1470,7 @@ class _CraftShellState extends State<CraftShell> {
         onLearnHere: () => _begin(_quiz, topic: cur, mixed: _round?.mixed),
       ),
       YearButton(year: year, years: widget.years, onPick: widget.onYear),
-      if (topics.isNotEmpty)
+      if (practice && topics.isNotEmpty)
         TopicButton(
           topics: topics,
           state: widget.state,
@@ -1344,7 +1488,8 @@ class _CraftShellState extends State<CraftShell> {
           struggling: {for (final t in topics) t.key: _struggleOf(t.key)},
           covered: {for (final t in topics) t.key: _coveredOf(t.key)},
         ),
-      DifficultyButton(mode: _mode, onPick: _setMode),
+      if (practice) DifficultyButton(mode: _mode, onPick: _setMode),
+      FlowButton(flow: _playFlow, timedAvailable: _gameFor(_gameId).id == _examDesk, onPick: _setFlow),
       if (cur != null && _gameId == _quiz && _lessons[cur.key] != null)
         BarButton(
           key: const Key('web.bar.lesson'),
@@ -1377,6 +1522,8 @@ class _CraftShellState extends State<CraftShell> {
     // The activity whose active time is counted now (the student report): the topic of the round on screen.
     currentActivity = _screen == _Screen.playing ? _round?.topic?.key : null;
     switch (_screen) {
+      case _Screen.flowSetup:
+        return _flowSetup();
       case _Screen.needYear:
         return _Centered(
           title: 'Which year are you in?',
@@ -1507,11 +1654,14 @@ class _CraftShellState extends State<CraftShell> {
                     child: r.game.build(
                       MiniGameContext(
                         session: r.session,
+                        flow: r.flow,
+                        timeLimit: r.timeLimit,
                         mode: isQuiz ? MiniGameMode.study : MiniGameMode.game,
                         onAnswered: (res, sess) {
                           _noteAsked(sess);
-                          if (_round?.epoch == r.epoch) _logAnswer(r.game.id, res, sess);
+                          if (_round?.epoch == r.epoch) _logAnswer(r.game.id, res, sess, flow: r.flow);
                           _answered(r, res.correct);
+                          if (r.flow != PlayFlow.practice && sess.finished && _round?.epoch == r.epoch) _logRound(r);
                         },
                         // After a round with under 60 percent right the quiz summary offers the lesson again.
                         onOpenLesson: (isQuiz && r.topic != null && _lessons[r.topic!.key] != null)
@@ -1519,11 +1669,15 @@ class _CraftShellState extends State<CraftShell> {
                             : null,
                         onScore: (score) {
                           r.score = score;
-                          if (scoreCtx.mounted) reportFinalScore(scoreCtx, score);
+                          if (r.flow == PlayFlow.practice && scoreCtx.mounted) reportFinalScore(scoreCtx, score);
                         },
                         onExit: () {
                           if (!mounted || _round?.epoch != r.epoch) return;
                           _logRound(r);
+                          if (r.flow != PlayFlow.practice) {
+                            _showSetup(r.game.id);
+                            return;
+                          }
                           if (_proposal != null) {
                             // A difficulty was passed. The shared results already showed the proposal: leaving it ends
                             // here. A game with its own summary (Learn): the shell's next-topic screen takes over.
@@ -1585,8 +1739,11 @@ class _CraftShellState extends State<CraftShell> {
       currentGameId: r.game.id,
       year: () => widget.year,
       onAgain: () {
-        if (mounted && _round?.epoch == r.epoch) _begin(r.game.id, topic: r.topic, mixed: r.mixed);
+        if (!mounted || _round?.epoch != r.epoch) return;
+        r.flow == PlayFlow.practice ? _begin(r.game.id, topic: r.topic, mixed: r.mixed) : _startFlowRound();
       },
+      keepsStars: r.flow == PlayFlow.practice,
+      onRoundNotKept: () => _logRound(r, ended: true),
       proposalOf: () => _round?.epoch == r.epoch ? _proposal : null,
       onProposalGo: () {
         if (mounted && _round?.epoch == r.epoch) _goProposal();
@@ -1779,6 +1936,7 @@ class _CraftShellState extends State<CraftShell> {
   /// The phone top bar's line: the game, and the activity (or Auto select) when there is one.
   String _barTitle() {
     final name = _gameId == _quiz ? 'Learn' : _gameFor(_gameId).title;
+    if (_playFlow != PlayFlow.practice) return '$name · ${FlowButton.label(_playFlow)}';
     if (_auto) return '$name · Auto select';
     final c = _current;
     return c == null ? name : '$name · ${c.title}';
@@ -1804,6 +1962,7 @@ class _CraftShellState extends State<CraftShell> {
         yearTopicKeys: widget.year == null ? const [] : [for (final t in _topicsOf(widget.year!)) t.key],
         actions: _actions(),
         title: _barTitle(),
+        keepBest: _playFlow == PlayFlow.practice,
         child: _withLesson(_body()),
       ),
     );

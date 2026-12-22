@@ -170,4 +170,22 @@ if (tz === 'Australia/Sydney' || tz === 'America/New_York') assert.strictEqual(d
 // the report keys
 assert.deepStrictEqual(R.KEYS, ['amc.log', 'amc.active', 'amc.activeAct', 'amc.done']);
 
+// Revise and Timed test rounds are apart from Practice
+const mixed = [
+  { t: 1, e: 'round', g: 'exam_desk', n: 8, of: 10, st: 2 },
+  { t: 2, e: 'round', g: 'exam_desk', n: 9, of: 10, st: 3, f: 'revise' },
+  { t: 3, e: 'round', g: 'exam_desk', n: 5, of: 8, st: 2, f: 'timed' },
+  { t: 4, e: 'round', g: 'quick_quiz', n: 1, of: 2, f: 'revise' }, // left early: no stars
+  { t: 5, e: 'difficulty', g: 'quick_quiz', k: 'maths/7/a', d: 1 },
+  { t: 6, k: 'maths/7/a', r: 1, f: 'timed' },
+];
+assert.deepStrictEqual(R.practiceOnly(mixed).map(function (r) { return r.t; }), [1, 5]);
+const rv = R.flowRounds(mixed, 'revise');
+assert.deepStrictEqual(rv.rounds.map(function (r) { return r.t; }), [4, 2]);
+assert.deepStrictEqual([rv.right, rv.asked, rv.stars], [10, 12, 3]);
+const tm = R.flowRounds(mixed, 'timed');
+assert.deepStrictEqual([tm.rounds.length, tm.right, tm.asked, tm.stars], [1, 5, 8, 2]);
+assert.deepStrictEqual(R.flowRounds([], 'timed'), { rounds: [], right: 0, asked: 0, stars: 0 });
+assert.deepStrictEqual(R.groupAnswers(R.practiceOnly(mixed.slice(5))), []);
+
 console.log('report ok');

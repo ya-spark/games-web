@@ -80,8 +80,12 @@ class RulesGate extends StatefulWidget {
     this.autoOpen = true,
     this.yearTopicKeys = const [],
     this.title,
+    this.keepBest = true,
   });
   final String gameId;
+
+  /// Passed to [WebPanelsLayout.keepBest].
+  final bool keepBest;
 
   /// Every topic key of the year on screen (the side panel's "A year done"); empty when the build has none.
   final List<String> yearTopicKeys;
@@ -180,6 +184,7 @@ class _RulesGateState extends State<RulesGate> {
                 gameId: widget.gameId,
                 yearTopicKeys: widget.yearTopicKeys,
                 showStrip: !compact,
+                keepBest: widget.keepBest,
                 bestOut: _best,
                 child: widget.child,
               ),

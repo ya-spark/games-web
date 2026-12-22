@@ -103,6 +103,20 @@ questions, no star; Auto select leaves it out) and can be undone (owner, 21 Dec 
 `site/art/` is the studio's own icon set (from game-factory `design/game_art`, original work, see its README). Every game
 opens with a how-to-play dialog the first time in a browser (`overlay/common`), and a Rules button brings it back.
 
+## Play flows: Practice, Revise, Timed test (owner, 22 Dec 2026)
+
+The picker next to the difficulty selector (bar, or the phone menu) chooses the flow; it starts at Practice on every visit.
+Craft builds only (`overlay/craft/lib/web_product/web_play_flows.dart` and `craft_shell.dart`; test
+`overlay/craft/test/web_play_flows_test.dart`). Games get the flow and the time limit in `MiniGameContext`.
+
+- **Practice**: the games as before. Exam desk is an endless run like Door runner (Auto select, struggle ladder, next-topic card).
+- **Revise** (every game, Learn too): only completed work of the year (passed difficulties, and those covered by a harder
+  one) that the game can play; topic and difficulty chosen or Auto; 10 questions (fewer if there are fewer, at least 4).
+  No pass rule, ladder or next-topic card.
+- **Timed test** (Exam desk only): 10, 20, 30 or 45 minutes (8, 15, 20, 30 questions, capped by what is completed).
+- Revise and Timed rounds never touch Practice stars, best scores, streak or topic status. In the student report their
+  answers and rounds carry `f: 'revise'|'timed'`, and `/report.html` lists them in their own sections.
+
 ## How-to-play text
 
 The text of every game's how-to-play dialog is the apps' own: `scripts/sync_rules.py --apps <folder with the app checkouts>` reads each app's catalogue (`lib/core/rules/game_rules.dart` in the Mind hubs, `game_core/lib/engine/minigames/how_to_play_catalogue.dart` in game-factory for the Craft apps, found through `--factory`, default `../game-factory`) and writes `overlay/common/lib/web_product/web_rules_data.dart`. Run it after an app's text changes and commit the generated file; never edit that file by hand.

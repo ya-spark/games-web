@@ -3,12 +3,13 @@
 // (games-web/site/report.js) reads them; keep the shapes in step with it.
 //   amc.log    : list of answers, oldest first, at most [maxLogRecords]:
 //                {"t":ms,"g":game,"k":"maths/7/topic","d":1|2|3,"i":item id,"q":question,"a":chosen|null,
-//                 "c":right answer|null,"r":1|0,"ms":time to answer|null,"h":1 hinted,"o":1 timed out,"p":1 "I know this" check}
+//                 "c":right answer|null,"r":1|0,"ms":time to answer|null,"h":1 hinted,"o":1 timed out,"p":1 "I know this" check,
+//                 "f":"revise"|"timed" (absent: practice)}
 //   amc.active : seconds of active play per local hour {"2026-12-21T09": 840} (see [ActiveClock])
 //   amc.activeAct : seconds per local day and activity {"2026-12-21": {"maths/7/topic": 300}}
 //   amc.done   : list of completions, oldest first, at most [maxDoneRecords]:
 //                {"t":ms,"e":"difficulty"|"known"|"round"|"check","g":game,"k":topic key|null,"d":1|2|3|null,
-//                 "n":right,"of":asked,"s":score|null,"st":stars|null,"ok":1|0 (check passed)}
+//                 "n":right,"of":asked,"s":score|null,"st":stars|null,"ok":1|0 (check passed),"f":as above}
 // Pure Dart (the storage reader and writer are passed in), so it is unit tested on the VM.
 import 'dart:convert';
 
@@ -130,6 +131,7 @@ void logAnswer(
   bool hinted = false,
   bool timedOut = false,
   bool check = false,
+  String? flow,
 }) {
   int? d;
   try {
@@ -151,6 +153,7 @@ void logAnswer(
     if (hinted) 'h': 1,
     if (timedOut) 'o': 1,
     if (check) 'p': 1,
+    'f': ?flow,
   };
   _appendCapped(get, set, reportLogKey, rec, maxLogRecords);
 }
@@ -183,6 +186,7 @@ void logDone(
   int? score,
   int? stars,
   bool? passed,
+  String? flow,
 }) {
   final rec = <String, dynamic>{
     't': at.millisecondsSinceEpoch,
@@ -195,6 +199,7 @@ void logDone(
     's': score,
     'st': stars,
     'ok': passed == null ? null : (passed ? 1 : 0),
+    'f': flow,
   }..removeWhere((k, v) => v == null && k != 'k' && k != 'd');
   _appendCapped(get, set, reportDoneKey, rec, maxDoneRecords);
 }

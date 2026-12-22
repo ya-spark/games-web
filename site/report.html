@@ -103,15 +103,29 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
   </section>
 
   <section aria-labelledby="doneH">
-    <h2 id="doneH">Completed</h2>
+    <h2 id="doneH">Completed in Practice</h2>
     <ul class="done" id="done"></ul>
     <button type="button" class="more" id="doneMore" hidden>Show more</button>
   </section>
 
   <section aria-labelledby="ansH">
-    <h2 id="ansH">Answers</h2>
+    <h2 id="ansH">Practice answers</h2>
     <p class="note" id="ansSub">Open a subject, then an activity, to see each question.</p>
     <div id="ans"></div>
+  </section>
+
+  <section aria-labelledby="revH">
+    <h2 id="revH">Revision</h2>
+    <ul class="tot" id="revTot"></ul>
+    <ul class="done" id="rev"></ul>
+    <button type="button" class="more" id="revMore" hidden>Show more</button>
+  </section>
+
+  <section aria-labelledby="timH">
+    <h2 id="timH">Timed tests</h2>
+    <ul class="tot" id="timTot"></ul>
+    <ul class="done" id="tim"></ul>
+    <button type="button" class="more" id="timMore" hidden>Show more</button>
   </section>
 
 </main>
@@ -176,7 +190,7 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
   }
 
   function drawDone() {
-    var ul = $('done'), list = R.doneList(data.done);
+    var ul = $('done'), list = R.doneList(R.practiceOnly(data.done));
     while (ul.firstChild) ul.removeChild(ul.firstChild);
     if (!list.length) { ul.appendChild(el('li', null, 'Nothing completed yet. Rounds, passed levels and known topics show here.')); $('doneMore').hidden = true; return; }
     list.slice(0, doneShown).forEach(function (r) {
@@ -188,6 +202,27 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
     });
     $('doneMore').hidden = list.length <= doneShown;
   }
+
+  var flowShown = { rev: 50, tim: 50 };
+  function drawFlow(id, flow, word) {
+    var ul = $(id), tot = $(id + 'Tot'), f = R.flowRounds(data.done, flow);
+    while (ul.firstChild) ul.removeChild(ul.firstChild);
+    while (tot.firstChild) tot.removeChild(tot.firstChild);
+    tot.hidden = !f.rounds.length;
+    [['Rounds', f.rounds.length], ['Right', f.right + ' of ' + f.asked], ['Stars', f.stars]].forEach(function (p) {
+      var li = el('li'); li.appendChild(el('b', null, String(p[1]))); li.appendChild(el('span', null, p[0])); tot.appendChild(li);
+    });
+    if (!f.rounds.length) { ul.appendChild(el('li', null, 'No ' + word + ' yet.')); $(id + 'More').hidden = true; return; }
+    f.rounds.slice(0, flowShown[id]).forEach(function (r) {
+      var li = el('li');
+      li.appendChild(el('span', 'w', R.fmtDateTime(r.t) + ' · ' + R.gameName(names, r.g)));
+      li.appendChild(el('span', null, R.topicName(names, r.k) + (R.diffName(r.d) ? ' (' + R.diffName(r.d) + ')' : '')));
+      var sc = R.doneScore(r); if (sc) li.appendChild(el('span', 's', sc));
+      ul.appendChild(li);
+    });
+    $(id + 'More').hidden = f.rounds.length <= flowShown[id];
+  }
+  function drawFlows() { drawFlow('rev', 'revise', 'revision rounds'); drawFlow('tim', 'timed', 'timed tests'); }
 
   function counts(right, wrong) {
     var s = el('span', 'ct');
@@ -228,7 +263,7 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
   }
 
   function drawAnswers() {
-    var host = $('ans'), groups = R.groupAnswers(data.log), time = R.activityTime(data.activeAct);
+    var host = $('ans'), groups = R.groupAnswers(R.practiceOnly(data.log)), time = R.activityTime(data.activeAct);
     while (host.firstChild) host.removeChild(host.firstChild);
     $('ansSub').textContent = groups.length ? 'Open a subject, then an activity, to see each question.' : 'No answers yet. Play a game with questions and they show here.';
     groups.forEach(function (g) {
@@ -249,7 +284,7 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
     });
   }
 
-  function drawAll() { drawTotals(); drawChart(); drawDone(); drawAnswers(); }
+  function drawAll() { drawTotals(); drawChart(); drawDone(); drawAnswers(); drawFlows(); }
 
   Array.prototype.forEach.call(document.querySelectorAll('.seg button'), function (b) {
     b.addEventListener('click', function () {
@@ -272,10 +307,12 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
     $(id).addEventListener('change', function () { var d = R.parseDate($(id).value); if (d) setAnchor(d); });
   });
   $('doneMore').addEventListener('click', function () { doneShown += 100; drawDone(); });
+  $('revMore').addEventListener('click', function () { flowShown.rev += 100; drawFlows(); });
+  $('timMore').addEventListener('click', function () { flowShown.tim += 100; drawFlows(); });
 
   drawAll();
   fetch('catalog.json', { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw new Error('http'); return r.json(); })
-    .then(function (c) { names = R.namesFrom(c); drawDone(); drawAnswers(); })
+    .then(function (c) { names = R.namesFrom(c); drawDone(); drawAnswers(); drawFlows(); })
     .catch(function () { /* names stay as keys */ });
 })();
 </script>

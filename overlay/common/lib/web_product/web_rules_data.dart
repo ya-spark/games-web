@@ -215,12 +215,12 @@ const Map<String, GameRules> webRulesData = {
     'Be honest. "Not yet" just means more practice.',
   ]),
   'exam_desk': GameRules('Exam desk', [
-    'A practice test of 20 questions. Answer them in any order with Back, Next and the question grid.',
-    'The first questions are the non-calculator part. Once you move past them they lock.',
-    'Flag a question to come back to it. Press Finish at the end to see your score and the worked answers.',
+    'Practice: answer one question, press Submit to see the worked answer, then Next. 8 of your last 10 right completes it.',
+    'Revise works the same way, with questions from work you have completed.',
+    'Timed test: answer in any order with Back, Next, Flag and the question grid. It is marked at the end.',
   ], [
     'Read the whole question and look at the figure before you answer.',
-    'Check the end page for questions you have not answered yet.',
+    'In a timed test the clock never stops. Check the end page for questions you have not answered.',
     'You can hide the timer if it distracts you.',
   ]),
 };
