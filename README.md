@@ -36,6 +36,8 @@ No names or other personal details. `/report.html` (`site/report.html`, `site/re
 ## How it works
 - `games.yaml` lists the builds: id (`slug`), old address (`legacy`), the app repo the code comes from, and the overlay family.
 - `overlay/<family>/lib/...` holds the web entry for a family of apps (`mind`, later `craft`).
+- Web-only games newer than the app pause (Exam desk) are added to the temporary copy of each Craft app by
+  `scripts/add_web_games.py` (dependency, registry entry, tile art); the app checkouts are never changed.
 - `scripts/build_game.sh <build id> <app checkout>` copies the app to a temporary folder, copies the
   overlay on top, and builds the web bundle into `dist/_b/<id>/` (not committed). The app checkout
   is not modified.

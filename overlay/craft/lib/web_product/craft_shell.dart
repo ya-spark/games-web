@@ -104,6 +104,10 @@ class _Round {
 /// (`QuizSession.extend`). A game is added here when it is reworked to the endless run (docs/queue/auto-select-per-game.md).
 const Set<String> _endlessGames = {'door_runner'};
 
+/// Games whose round has its own length, whatever the caller asks: Exam desk is a 20-question test (its first 6 are the
+/// non-calculator part; games/exam_desk/docs/SPEC.md).
+const Map<String, int> _roundSize = {'exam_desk': 20};
+
 enum _Screen { playing, needYear, allDone, ended, empty, unsupported, topicPage, nextTopic }
 
 /// A topic's lesson on screen over the quiz area: [first] is the automatic first visit (Skip and finishing are
@@ -454,9 +458,11 @@ class _CraftShellState extends State<CraftShell> {
             ? (game.id == quickQuizGame.id ? null : game.canPlay)
             : (p) => p.item.difficulty == difficulty.itemValue && (game.id == quickQuizGame.id || game.canPlay(p)),
         topic: topic,
-        count: count ?? 10,
+        count: _roundSize[game.id] ?? count ?? 10,
         minPool: minPool ?? (game.id == quickQuizGame.id ? 1 : game.minPool),
         gameId: game.id,
+        // Exam-only items (two-answer questions, questions that need their figure) go only to games that show them.
+        examItems: game.examItems,
       );
 
   /// The lesson of a topic (read through the content index like its questions), cached. Null: none, hidden or unreadable.
