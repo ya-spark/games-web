@@ -1470,6 +1470,7 @@ class _CraftShellState extends State<CraftShell> {
         onLearnHere: () => _begin(_quiz, topic: cur, mixed: _round?.mixed),
       ),
       YearButton(year: year, years: widget.years, onPick: widget.onYear),
+      FlowButton(flow: _playFlow, timedAvailable: _gameFor(_gameId).id == _examDesk, onPick: _setFlow),
       if (practice && topics.isNotEmpty)
         TopicButton(
           topics: topics,
@@ -1489,7 +1490,6 @@ class _CraftShellState extends State<CraftShell> {
           covered: {for (final t in topics) t.key: _coveredOf(t.key)},
         ),
       if (practice) DifficultyButton(mode: _mode, onPick: _setMode),
-      FlowButton(flow: _playFlow, timedAvailable: _gameFor(_gameId).id == _examDesk, onPick: _setFlow),
       if (cur != null && _gameId == _quiz && _lessons[cur.key] != null)
         BarButton(
           key: const Key('web.bar.lesson'),

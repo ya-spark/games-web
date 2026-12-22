@@ -155,8 +155,8 @@ class _RulesGateState extends State<RulesGate> {
     final has = webRules.containsKey(widget.gameId);
     final size = MediaQuery.sizeOf(context);
     final compact = webCompact(size);
-    // On a phone-wide bar (under 520) "All games" and "Rules" are icons, so the Game menu keeps its room (B-05).
-    final narrow = size.width < 520;
+    // Under 1100 wide "All games" and "Rules" are icons, so the Game menu and the pickers keep their room (B-05).
+    final narrow = size.width < 1100;
     return Scaffold(
       key: _scaffold,
       backgroundColor: Colors.transparent,
@@ -209,18 +209,22 @@ class _RulesGateState extends State<RulesGate> {
             child: SingleChildScrollView(
               key: const Key('web.bar.actions'),
               scrollDirection: Axis.horizontal,
-              child: Row(children: widget.actions),
+              // Rules sits right after the Game menu, the first action (owner, 23 Dec 2026).
+              child: Row(children: [
+                ...widget.actions.take(1),
+                if (has)
+                  BarButton(
+                    key: const Key('web.rules.button'),
+                    color: BarColors.rules,
+                    onPressed: () => showWebRules(context, widget.gameId),
+                    icon: Icons.help_outline,
+                    iconOnly: narrow,
+                    label: 'Rules',
+                  ),
+                ...widget.actions.skip(1),
+              ]),
             ),
           ),
-          if (has)
-            BarButton(
-              key: const Key('web.rules.button'),
-              color: BarColors.rules,
-              onPressed: () => showWebRules(context, widget.gameId),
-              icon: Icons.help_outline,
-              iconOnly: narrow,
-              label: 'Rules',
-            ),
         ],
       );
 
@@ -305,32 +309,34 @@ class _RulesGateState extends State<RulesGate> {
                   ),
                   const Divider(height: 8),
                   const SizedBox(height: 4),
-                  for (final a in widget.actions)
+                  for (var i = 0; i < widget.actions.length; i++) ...[
                     Listener(
                       behavior: HitTestBehavior.translucent,
                       onPointerUp: (_) => _closeMenuSoon(),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(vertical: 3),
-                        child: Align(alignment: Alignment.centerLeft, child: a),
+                        child: Align(alignment: Alignment.centerLeft, child: widget.actions[i]),
                       ),
                     ),
-                  if (has)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 3),
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: BarButton(
-                          key: const Key('web.rules.button'),
-                          color: BarColors.rules,
-                          onPressed: () {
-                            _scaffold.currentState?.closeDrawer();
-                            showWebRules(context, widget.gameId);
-                          },
-                          icon: Icons.help_outline,
-                          label: 'Rules',
+                    // Rules sits right after the Game menu, as on the top bar.
+                    if (i == 0 && has)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 3),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: BarButton(
+                            key: const Key('web.rules.button'),
+                            color: BarColors.rules,
+                            onPressed: () {
+                              _scaffold.currentState?.closeDrawer();
+                              showWebRules(context, widget.gameId);
+                            },
+                            icon: Icons.help_outline,
+                            label: 'Rules',
+                          ),
                         ),
                       ),
-                    ),
+                  ],
                   const SizedBox(height: 12),
                   WebSidePanel(gameId: widget.gameId, yearTopicKeys: widget.yearTopicKeys, embedded: true),
                 ],
