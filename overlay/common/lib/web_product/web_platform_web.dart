@@ -50,6 +50,17 @@ void replaceHash(String hash) {
   }
 }
 
+/// Takes one query parameter out of the address bar without reloading; the rest of the address stays.
+void dropQueryParam(String name) {
+  try {
+    final url = web.URL(web.window.location.href);
+    url.searchParams.delete(name);
+    web.window.history.replaceState(null, '', '${url.pathname}${url.search}${url.hash}');
+  } on Object {
+    // Not available: the address just stays as it was.
+  }
+}
+
 /// Stops Flutter from rewriting the address bar (it would turn `#/game/sudoku` into `#/` after a dialog closes, so a
 /// reload would lose the link). Call once at the start of main(), before the link is read.
 void keepAddressAsIs() => setUrlStrategy(null);

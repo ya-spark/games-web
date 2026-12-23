@@ -636,14 +636,14 @@ class _CraftShellState extends State<CraftShell> {
     ];
   }
 
-  /// The site's catalog (null until read, or when the read failed: then no game is hidden).
+  /// The site's catalog (null until read, or when the read failed: then a game's state is not known and it counts
+  /// as `backlog`, hidden from players).
   WebCatalog? _catalog;
 
   /// Whether the homepage rule hides game [id] here (`hiddenByCatalog`); never the game on screen nor Learn. The
   /// rule's states are read once per call.
   bool Function(String id) _hiddenGame() {
     final c = _catalog;
-    if (c == null) return (_) => false;
     final shown = shownStates();
     return (id) => id != _gameId && id != quickQuizGame.id && hiddenByCatalog(c, id, show: shown, kind: 'craft');
   }

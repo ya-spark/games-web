@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:game_exam_desk/exam_desk.dart';
 
+import 'package:APP_PKG/web_product/web_catalog.dart';
 import 'package:APP_PKG/web_product/web_platform.dart';
 import 'package:APP_PKG/core/services.dart';
 import 'package:game_core/engine/engine.dart';
@@ -66,6 +67,8 @@ Future<WebState> _pump(WidgetTester tester, {WebLinkLaunch launch = WebLinkLaunc
   addTearDown(() => QuizSession.clock = clock);
   await tester.pumpWidget(const SizedBox()); // a fresh shell, not the one before
   memoryStorage.clear();
+  // The game pages offer only the games the homepage rule shows; these tests switch between all of them.
+  memoryStorage[showStorageKey] = 'all';
   memoryStorage.addAll(seed);
   final s = await buildFakeServices(contentEnabled: true);
   final state = WebState();

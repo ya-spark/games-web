@@ -22,6 +22,11 @@ void openInNewTab(String url) => openedInNewTab.add(url);
 
 void replaceHash(String hash) {}
 
+/// Query parameters taken out of the address through [dropQueryParam] (tests read this).
+final List<String> droppedParams = [];
+
+void dropQueryParam(String name) => droppedParams.add(name);
+
 void keepAddressAsIs() {}
 
 /// Input listeners registered through [listenForInput] (tests call them).

@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:game_core/kit/kit.dart' show GameToastIds, RoundResultIds;
 
 import 'package:APP_PKG/web_product/web_bar.dart' show DifficultyMarks;
+import 'package:APP_PKG/web_product/web_catalog.dart';
 import 'package:APP_PKG/web_product/web_platform.dart';
 import 'package:APP_PKG/core/services.dart';
 import 'package:game_core/engine/engine.dart';
@@ -75,6 +76,8 @@ Future<void> _pump(WidgetTester tester, WebLinkLaunch launch, {Map<String, Strin
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   memoryStorage.clear();
+  // The game pages offer only the games the homepage rule shows; these tests switch between all of them.
+  memoryStorage[showStorageKey] = 'all';
   memoryStorage.addAll(seed);
   final s = await buildFakeServices(contentEnabled: true);
   await tester.pumpWidget(_Harness(services: s, state: WebState(), open: _pool(), launch: launch));

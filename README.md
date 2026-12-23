@@ -154,5 +154,5 @@ control and no wording for it; with no flag the pages list only `prod` games (ow
 `site/visibility.js` is the one place to change that). With a flag active, a game that is not in prod carries a chip ("Dev" or "Backlog").
 The game pages follow the same rule (owner, 2026-12-21): the Games menu and the next-game pick list only the games the saved
 `amc.show` (or the player default) shows, always keeping the game on screen (`overlay/common/lib/web_product/web_catalog.dart`;
-its `playerShowDefault` mirrors `PLAYER_DEFAULT`, change both together). They never read `?show=` themselves. A game with no
-`state` (an older catalog, or the build's own list when `catalog.json` cannot be read) is listed. Change states only with `game-factory/scripts/qualification.py`.
+its `playerShowDefault` mirrors `PLAYER_DEFAULT`, change both together). `?show=` works on a game's own address too (`applyShowFlag`,
+called in both `main_web.dart`; 2026-12-24). A game with no known `state` (the build's own list, until `catalog.json` is read or when it cannot be) counts as `backlog`: hidden from players. Change states only with `game-factory/scripts/qualification.py`.

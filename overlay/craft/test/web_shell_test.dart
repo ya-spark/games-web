@@ -11,6 +11,8 @@ import 'package:APP_PKG/ui/game_registry.dart';
 import 'package:APP_PKG/ui/kit/ds_art.dart' show DsGameArt;
 import 'package:APP_PKG/ui/quick_quiz_screen.dart';
 import 'package:APP_PKG/web_product/craft_shell.dart';
+import 'package:APP_PKG/web_product/web_catalog.dart';
+import 'package:APP_PKG/web_product/web_platform.dart';
 import 'package:APP_PKG/web_product/web_rules.dart' show RulesGate;
 import 'package:APP_PKG/web_product/web_state_model.dart';
 import 'helpers/fake_services.dart';
@@ -106,7 +108,9 @@ class _HarnessState extends State<_Harness> {
 }
 
 Future<void> _pump(WidgetTester tester, WebState state,
-    {int? year, WebLinkLaunch launch = WebLinkLaunch.none, List<PoolItem> extra = const [], Size size = const Size(900, 1400), Future<Lesson?> Function(TopicRef)? lessonFor}) async {
+    {int? year, WebLinkLaunch launch = WebLinkLaunch.none, List<PoolItem> extra = const [], Size size = const Size(900, 1400), String show = 'all', Future<Lesson?> Function(TopicRef)? lessonFor}) async {
+  // The game pages offer only the games the homepage rule shows; these tests switch between all of them.
+  memoryStorage[showStorageKey] = show;
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -617,6 +621,16 @@ void main() {
     final vertical = find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down);
     expect(vertical, findsOneWidget);
     expect(tester.state<ScrollableState>(vertical).position.maxScrollExtent, 0);
+  });
+
+  // Owner, 2026-12-24: only approved games show to players, also before the catalog is read (here it never is).
+  testWidgets('without the catalog the Game menu offers players no other game', (tester) async {
+    await _pump(tester, WebState(), year: 3, size: const Size(1280, 720), show: ''); // a player: no flag
+    await tester.tap(find.byKey(const Key('web.bar.game')));
+    await _settle(tester);
+    for (final e in appGames.entries) {
+      if (e.game.id != quickQuizGame.id) expect(find.byKey(Key('web.bar.game.icon.${e.game.id}')), findsNothing, reason: e.game.id);
+    }
   });
 
   // The phone menu slides away just after the tap on Game, so its button is gone when the player picks (owner, 23 Dec 2026).

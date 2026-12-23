@@ -34,6 +34,7 @@ import 'web_theme.dart';
 
 Future<void> main() async {
   keepAddressAsIs();
+  applyShowFlag(Uri.base);
   WidgetsFlutterBinding.ensureInitialized();
   startActiveTime(); // the student report's active time (this device only)
   // The app's own progress is not kept on the web: every visit starts empty.
@@ -132,20 +133,62 @@ class WebProductApp extends StatelessWidget {
 }
 
 /// The game list: one tile per game that can run on its own. Coin prices and locks are ignored,
-/// everything on this page is free (the web product sells nothing).
-class GameList extends StatelessWidget {
+/// everything on this page is free (the web product sells nothing). Only the games the homepage rule shows are listed
+/// ([hiddenByCatalog]), so nothing is listed until the site's catalog is read.
+class GameList extends StatefulWidget {
   const GameList({super.key, required this.title, required this.games});
   final String title;
   final MiniGameRegistry games;
 
   @override
+  State<GameList> createState() => _GameListState();
+}
+
+class _GameListState extends State<GameList> {
+  WebCatalog? _catalog;
+  bool _read = false;
+
+  @override
+  void initState() {
+    super.initState();
+    loadWebCatalog().then((c) {
+      if (mounted) {
+        setState(() {
+          _catalog = c;
+          _read = true;
+        });
+      }
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final games = widget.games;
+    final shown = shownStates();
     final playable = [
       for (final e in games.entries)
-        if (e.game.buildStandalone != null) e.game,
+        if (e.game.buildStandalone != null && !hiddenByCatalog(_catalog, e.game.id, show: shown, kind: 'mind')) e.game,
     ];
+    if (playable.isEmpty) {
+      return Scaffold(
+        appBar: AppBar(title: Text(widget.title)),
+        body: Center(
+          child: !_read
+              ? const CircularProgressIndicator()
+              : Column(
+                  key: const Key('web.gameList.empty'),
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text('New games are on their way.'),
+                    const SizedBox(height: 16),
+                    FilledButton(onPressed: () => navigateTo('/go/'), child: const Text('All games')),
+                  ],
+                ),
+        ),
+      );
+    }
     return Scaffold(
-      appBar: AppBar(title: Text(title)),
+      appBar: AppBar(title: Text(widget.title)),
       body: GridView.count(
         key: const Key('web.gameList'),
         padding: const EdgeInsets.all(16),

@@ -1,6 +1,6 @@
 // The list of games across all the web builds, read from the site's catalog.json (written by scripts/make_catalog.py).
 // A game build lives at <site>/<slug>/ and the catalog at <site>/catalog.json, so it is one level up (`../`). If it
-// cannot be read the game menu shows only the games of this build.
+// cannot be read the game menu shows only the game on screen (and Learn).
 import 'dart:convert';
 
 import 'web_platform.dart';
@@ -8,8 +8,8 @@ import 'web_state_model.dart' show renamedGameIds;
 
 // Which games a player may pick on a game page: the same rule as the homepage (site/visibility.js, window.AMCShow;
 // owner, 2026-12-21: "same rule everywhere in game"). Players see only `prod` games; a developer picks another view with
-// the homepage flag `?show=prod|dev|backlog|all`, which the homepage saves in localStorage `amc.show` (same origin, so the
-// game pages read it here). The game pages never read `?show=` themselves: the homepage owns setting it.
+// the flag `?show=prod|dev|backlog|all`, saved in localStorage `amc.show` (same origin, so every page reads the same
+// choice). The flag works on the address of a game page too ([applyShowFlag]; owner, 2026-12-24: applied everywhere).
 
 /// The player rule. Mirrors PLAYER_DEFAULT in site/visibility.js: change both together. A state, or 'everything' for
 /// every game.
@@ -35,6 +35,26 @@ List<String> parseShow(String? v) {
   final t = (v ?? '').toLowerCase().trim();
   if (t == 'all') return [...showStates];
   return showStates.contains(t) ? [t] : [];
+}
+
+/// Reads `?show=` from the address of a game page into `amc.show`, as init in site/visibility.js does on the homepage:
+/// one state or `all` is saved, `reset` goes back to the player rule, anything else changes nothing. The flag is then
+/// taken out of the address ([dropQueryParam]). Call once at the start of main(), before a game list is built.
+void applyShowFlag(Uri address) {
+  final String? raw;
+  try {
+    raw = address.queryParameters['show'];
+  } on Object {
+    return; // an address that cannot be decoded
+  }
+  if (raw == null) return;
+  final t = raw.toLowerCase().trim();
+  if (t == 'reset') {
+    storageSet(showStorageKey, ''); // empty = no choice (the homepage then removes the key)
+  } else if (parseShow(t).isNotEmpty) {
+    storageSet(showStorageKey, t);
+  }
+  dropQueryParam('show');
 }
 
 /// The states a player sees now: the saved developer choice ([saved], else `amc.show` in storage) or the player default
@@ -78,20 +98,16 @@ class CatalogGame {
 
   bool get isCraft => kind == 'craft';
 
-  /// The catalog `state` (`prod`, `dev` or `backlog`, scripts/make_catalog.py). Null = not known: an older
-  /// catalog, or a game of this build's own list (used when catalog.json cannot be read).
+  /// The catalog `state` (`prod`, `dev` or `backlog`, scripts/make_catalog.py). Null = not known: a game of this
+  /// build's own list, used until catalog.json is read or when it cannot be.
   final String? state;
 
-  /// The state as a token of [showStates] (stateKey in site/visibility.js: an unknown value is `backlog`). Null when
-  /// [state] is not known.
-  String? get showState => state == null ? null : (state == 'prod' || state == 'dev' ? state : 'backlog');
+  /// The state as a token of [showStates] (stateKey in site/visibility.js: an unknown or missing value is `backlog`,
+  /// so a game is never offered before it is known to be approved).
+  String get showState => state == 'prod' || state == 'dev' ? state! : 'backlog';
 
-  /// Shown under [shown] (from [shownStates]). A game with no known state is shown, so the menu never goes empty
-  /// because a field is missing (the homepage lists only catalog games, which always carry it).
-  bool visibleIn(Set<String> shown) {
-    final k = showState;
-    return k == null || shown.contains(k);
-  }
+  /// Shown under [shown] (from [shownStates]).
+  bool visibleIn(Set<String> shown) => shown.contains(showState);
 
   /// B-13: topic keys this game can play (enough questions of its kinds), by year. Null = not known (an older
   /// catalog, or a game of this build's own list): the game is then treated as playable.
@@ -203,18 +219,16 @@ class WebCatalog {
 
 /// True when the homepage rule hides game [gameId] of this build ([show], default [shownStates]), so a game page must
 /// not offer it (the other-games strip, the move to another game for the next topic). Matched by id, also through
-/// [renamedGameIds], and by [kind] when given. Not hidden (false) when [catalog] is null (not read yet, or failed), or
-/// when no matching entry carries a state: the same rule as a game with no state in the menu ([CatalogGame.visibleIn]).
-/// The caller keeps the game on screen and Learn itself.
+/// [renamedGameIds], and by [kind] when given. A game whose state is not known ([catalog] null: not read yet, or failed;
+/// or no matching entry) counts as `backlog`, the same rule as in the menu ([CatalogGame.showState]). The caller keeps the game on screen and Learn itself.
 bool hiddenByCatalog(WebCatalog? catalog, String gameId, {Set<String>? show, String? kind}) {
-  if (catalog == null) return false;
+  final shown = show ?? shownStates();
   final id = renamedGameIds[gameId] ?? gameId;
   final known = [
-    for (final g in catalog.games)
-      if ((kind == null || g.kind == kind) && (g.gameId == gameId || (renamedGameIds[g.gameId] ?? g.gameId) == id) && g.showState != null) g,
+    for (final g in catalog?.games ?? const <CatalogGame>[])
+      if ((kind == null || g.kind == kind) && (g.gameId == gameId || (renamedGameIds[g.gameId] ?? g.gameId) == id)) g,
   ];
-  if (known.isEmpty) return false;
-  final shown = show ?? shownStates();
+  if (known.isEmpty) return !shown.contains('backlog');
   return !known.any((g) => g.visibleIn(shown));
 }
 

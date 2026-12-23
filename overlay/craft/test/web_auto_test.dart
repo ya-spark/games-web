@@ -8,6 +8,7 @@ import 'package:game_core/kit/kit.dart' show NextTopicIds;
 import 'package:APP_PKG/web_product/web_bar.dart' show DifficultyMarks;
 import 'package:APP_PKG/ui/kit/ds_art.dart' show DsGameArt;
 
+import 'package:APP_PKG/web_product/web_catalog.dart';
 import 'package:APP_PKG/web_product/web_platform.dart';
 import 'package:APP_PKG/core/services.dart';
 import 'package:game_core/engine/engine.dart';
@@ -80,6 +81,8 @@ Future<void> _pump(WidgetTester tester, List<PoolItem> open, WebState state,
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   memoryStorage.clear();
+  // The game pages offer only the games the homepage rule shows; these tests switch between all of them.
+  memoryStorage[showStorageKey] = 'all';
   memoryStorage.addAll(seed);
   final s = await buildFakeServices(contentEnabled: true);
   await tester.pumpWidget(_Harness(services: s, state: state, open: open, launch: launch, lessonFor: lessonFor));

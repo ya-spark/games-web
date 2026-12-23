@@ -21,7 +21,7 @@ void main() {
     ],
   });
   List<String> ids(int? y, {String? keep}) =>
-      [for (final g in catalog.sorted(y, keepSlug: 'full-game', keepGameId: keep)) g.gameId];
+      [for (final g in catalog.sorted(y, show: showStates.toSet(), keepSlug: 'full-game', keepGameId: keep)) g.gameId];
 
   test('a year with no playable topic hides the card; no year, or no data, shows it', () {
     expect(ids(3), ['full', 'unknown', 'puzzle']);
@@ -37,7 +37,7 @@ void main() {
 }
 
 // Owner, 2026-12-21: the game page lists only the games the homepage rule shows (site/visibility.js): prod for
-// players, or the states the saved `amc.show` picks; the game on screen stays; a game with no state is shown.
+// players, or the states the saved `amc.show` picks; the game on screen stays; a game with no state counts as backlog.
 void visibilityTests() {
   final catalog = WebCatalog.fromJson({
     'games': [
@@ -72,13 +72,14 @@ void visibilityTests() {
     expect(parseShow(null), isEmpty);
   });
 
-  test('players see only prod games (and games with no state)', () {
-    expect(ids(), ['q', 'none', 'mq']);
-    expect(ids(saved: 'nonsense'), ['q', 'none', 'mq']);
+  test('players see only prod games (a game with no state is hidden)', () {
+    expect(ids(), ['q', 'mq']);
+    expect(ids(saved: 'prod'), ['q', 'mq']);
+    expect(ids(saved: 'nonsense'), ['q', 'mq']);
   });
 
-  test('amc.show=dev shows the dev games', () {
-    expect(ids(saved: 'dev'), ['t', 'none', 'mt']);
+  test('amc.show=dev shows only the dev games', () {
+    expect(ids(saved: 'dev'), ['t', 'mt']);
   });
 
   test('amc.show=backlog shows backlog and unknown states', () {
@@ -97,30 +98,62 @@ void visibilityTests() {
   });
 
   test('the game on screen stays listed', () {
-    expect(ids(keepSlug: 'g', keepId: 'n'), ['q', 'n', 'none', 'mq']);
-    expect(ids(keepSlug: 'm', keepId: 'mt'), ['q', 'none', 'mq', 'mt']);
+    expect(ids(keepSlug: 'g', keepId: 'n'), ['q', 'n', 'mq']);
+    expect(ids(keepSlug: 'm', keepId: 'mt'), ['q', 'mq', 'mt']);
   });
 
   test('the next game skips hidden games', () {
     memoryStorage.remove(showStorageKey);
-    expect(pickNextGame(catalog, null, 'q')?.gameId, 'none');
+    expect(pickNextGame(catalog, null, 'q')?.gameId, 'mq');
     expect(pickNextGame(catalog, null, 'mq')?.gameId, 'q');
     expect(pickNextGame(catalog, null, 't')?.gameId, 'q');
   });
 
   // The other-games strip and the move to another game for the next topic (craft_shell `_otherGames`).
-  test('hiddenByCatalog follows the rule; no catalog, no entry or no state keeps the game', () {
+  test('hiddenByCatalog follows the rule; no catalog, no entry or no state counts as backlog', () {
     memoryStorage.remove(showStorageKey);
     expect(hiddenByCatalog(catalog, 'q'), isFalse);
     expect(hiddenByCatalog(catalog, 't'), isTrue);
     expect(hiddenByCatalog(catalog, 'n'), isTrue);
-    expect(hiddenByCatalog(catalog, 'none'), isFalse);
-    expect(hiddenByCatalog(catalog, 'missing'), isFalse);
-    expect(hiddenByCatalog(null, 't'), isFalse);
+    expect(hiddenByCatalog(catalog, 'none'), isTrue);
+    expect(hiddenByCatalog(catalog, 'missing'), isTrue);
+    expect(hiddenByCatalog(null, 't'), isTrue);
     expect(hiddenByCatalog(catalog, 't', show: {'dev'}), isFalse);
     expect(hiddenByCatalog(catalog, 'q', show: {'dev'}), isTrue);
     memoryStorage[showStorageKey] = 'all';
     expect(hiddenByCatalog(catalog, 'n'), isFalse);
+    expect(hiddenByCatalog(null, 't'), isFalse);
+  });
+
+  test("without catalog.json the build's own list offers only the game on screen", () {
+    memoryStorage.remove(showStorageKey);
+    const own = WebCatalog([
+      CatalogGame(slug: 'g', gameId: 'a', title: 'A', from: 'S', kind: 'craft'),
+      CatalogGame(slug: 'g', gameId: 'b', title: 'B', from: 'S', kind: 'craft'),
+    ], []);
+    expect([for (final g in own.sorted(3, keepSlug: 'g', keepGameId: 'b')) g.gameId], ['b']);
+    expect(pickNextGame(own, 3, 'b'), isNull);
+  });
+
+  test('?show= on a game page is saved like on the homepage and leaves the address', () {
+    void open(String query) => applyShowFlag(Uri.parse('https://x/door-runner/$query#/play/door_runner'));
+    memoryStorage.remove(showStorageKey);
+    droppedParams.clear();
+    open('');
+    open('?a=1');
+    expect(memoryStorage.containsKey(showStorageKey), isFalse);
+    expect(droppedParams, isEmpty);
+    open('?show=Dev');
+    expect(shownStates(), {'dev'});
+    open('?show=prod,dev'); // not a choice: the saved one stays
+    expect(shownStates(), {'dev'});
+    open('?show=prod');
+    expect(shownStates(), {'prod'});
+    open('?show=all');
+    expect(shownStates(), showStates.toSet());
+    open('?show=reset');
+    expect(shownStates(), {'prod'});
+    expect(droppedParams, List.filled(5, 'show'));
   });
 
   test('hiddenByCatalog matches by kind and through renamed ids', () {
@@ -132,7 +165,8 @@ void visibilityTests() {
     });
     expect(hiddenByCatalog(c, 'equation_builder', show: {'prod'}), isTrue);
     expect(hiddenByCatalog(c, 'bridge_builder', show: {'prod'}), isTrue);
-    expect(hiddenByCatalog(c, 'mt', show: {'prod'}, kind: 'craft'), isFalse);
+    expect(hiddenByCatalog(c, 'mt', show: {'dev'}, kind: 'craft'), isTrue); // no Craft game has this id
+    expect(hiddenByCatalog(c, 'mt', show: {'dev'}, kind: 'mind'), isFalse);
     expect(hiddenByCatalog(c, 'mt', show: {'prod'}, kind: 'mind'), isTrue);
   });
 }
