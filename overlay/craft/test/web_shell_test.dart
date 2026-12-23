@@ -184,6 +184,36 @@ void main() {
       expect(state.lessons['maths/3/alpha']!.seen, 2); // reopening changes nothing
     });
 
+    testWidgets('a skipped lesson stays one tap away above the questions, on a phone too', (tester) async {
+      final state = WebState()..lessons['maths/3/alpha'] = LessonMark(skipped: true);
+      await _pump(tester, state, year: 3, size: const Size(390, 844), lessonFor: _alphaLesson);
+      expect(find.byKey(const Key('lesson.screen')), findsNothing);
+      expect(find.byKey(const Key('web.strip.lesson')).hitTestable(), findsOneWidget);
+      await tester.tap(find.byKey(const Key('web.strip.lesson')));
+      await _settle(tester);
+      expect(find.byKey(const Key('lesson.screen')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('lesson.skip')));
+      await _settle(tester);
+      expect(find.byKey(const Key('quiz.screen')), findsOneWidget);
+    });
+
+    testWidgets('a game offers the lesson before its first answer, and Back returns to the game', (tester) async {
+      final state = WebState();
+      await _pump(tester, state, year: 3, size: const Size(390, 844), lessonFor: _alphaLesson,
+          launch: const WebLinkLaunch(gameId: 'door_runner', subject: 'maths', year: 3, topic: 'alpha'));
+      await _settle(tester);
+      expect(find.byKey(const Key('web.topicStrip')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('web.strip.lesson')));
+      await _settle(tester);
+      expect(find.byKey(const Key('lesson.screen')), findsOneWidget);
+      await tester.tap(find.text('Back to the game'));
+      await _settle(tester);
+      expect(find.byKey(const Key('lesson.screen')), findsNothing);
+      expect(find.byKey(const Key('quiz.screen')), findsNothing); // the game, not Learn
+      expect(find.byKey(const Key('web.topicStrip')), findsOneWidget);
+      expect(state.lessons['maths/3/alpha']?.opensFirst ?? true, isTrue); // Learn still offers it first
+    });
+
     testWidgets('a topic with no lesson opens the quiz at once and has no Lesson button', (tester) async {
       final state = WebState()..setStatus('maths/3/alpha', TopicStatus.known);
       await _pump(tester, state, year: 3, lessonFor: _alphaLesson);
