@@ -6,6 +6,8 @@
 // small state in web_state.dart (year, topic status, last game), on this device only. build_game.sh merges the free
 // packs of all three Craft apps into this build, so every game plays every year and topic (W6).
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
@@ -46,15 +48,18 @@ Future<void> main() async {
   final design = config.designId == null
       ? null
       : await DesignBundle.load(config.designId!);
-  // Packs are read per year (lazy_packs.dart): the index first, then the year the player starts in. Other years are
-  // read when picked.
-  final lazy = LazyYearPacks(services.learning?.repository);
+  // Packs are read when needed (lazy_packs.dart): the index first, then the small table of the year the player starts in.
+  // The shell asks for the one activity it opens; the rest of the year follows in the background.
+  final lazy = LazyYearPacks(
+    services.learning?.repository,
+    readOffers: (y) => rootBundle.loadString('assets/content/offers_$y.json', cache: false),
+  );
   final years = await lazy.loadYears();
   final link = WebLink.fromUri(Uri.base);
   final startYear = WebLinkLaunch.fromLink(link).year ?? loadWebState().year;
   if (startYear != null && years.contains(startYear)) {
     try {
-      await lazy.ensureYear(startYear);
+      await lazy.prepareYear(startYear);
     } on Object {
       // the shell then shows the year with no topics; picking a year reads it again
     }
@@ -110,12 +115,53 @@ class _WebLearningAppState extends State<WebLearningApp> {
     // The address year wins for this view; otherwise the saved year. Only a choice made here is saved.
     final y = _launch.year ?? _ws.year;
     _year = y != null && _years.contains(y) ? y : null;
+    _fillLater();
   }
 
-  /// Reads the packs of the year first (a year already read answers at once), then switches to it.
+  @override
+  void dispose() {
+    _fill?.cancel();
+    super.dispose();
+  }
+
+  Timer? _fill;
+  int _fillTries = 0;
+
+  /// Reads the rest of the year on screen a little later, so the first activity and its game have the network and the
+  /// page to themselves. A read that fails is tried again a few times; every topic can still be opened by itself.
+  void _fillLater([Duration wait = const Duration(seconds: 2)]) {
+    _fill?.cancel();
+    final y = _year;
+    if (y == null || widget.lazy.isLoaded(y)) return;
+    _fill = Timer(wait, () async {
+      try {
+        await widget.lazy.ensureYear(y, gentle: true);
+      } on Object {
+        if (mounted && _year == y && ++_fillTries <= 3) _fillLater(Duration(seconds: 10 * _fillTries));
+        return;
+      }
+      if (mounted) setState(() {});
+    });
+  }
+
+  Future<void> _loadTopic(String key) async {
+    final y = _year;
+    if (y == null) return;
+    await widget.lazy.ensureTopic(y, key);
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _loadYear() async {
+    final y = _year;
+    if (y == null) return;
+    await widget.lazy.ensureYear(y);
+    if (mounted) setState(() {});
+  }
+
+  /// Makes the year ready first (a year already read answers at once), then switches to it.
   Future<void> _setYear(int y) async {
     try {
-      await widget.lazy.ensureYear(y);
+      await widget.lazy.prepareYear(y);
     } on Object {
       // switch anyway: the shell shows the year with no topics and picking it again reads it again
     }
@@ -123,6 +169,8 @@ class _WebLearningAppState extends State<WebLearningApp> {
     _ws.year = y;
     saveWebState(_ws);
     setState(() => _year = y);
+    _fillTries = 0;
+    _fillLater();
   }
 
   /// A game that plays nothing this year asks which other years it does play: read the rest, then show them.
@@ -187,6 +235,11 @@ class _WebLearningAppState extends State<WebLearningApp> {
           packs: widget.lazy.packs,
           open: widget.lazy.open,
           loadOtherYears: _loadOtherYears,
+          offers: year == null ? null : widget.lazy.offersOf(year),
+          yearLoaded: year == null || widget.lazy.isLoaded(year) || widget.lazy.offersOf(year) == null,
+          topicLoaded: year == null ? null : (key) => widget.lazy.hasTopic(year, key),
+          loadTopic: _loadTopic,
+          loadYear: _loadYear,
           topics: widget.topics,
           years: _years,
           year: year,

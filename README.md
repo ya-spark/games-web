@@ -48,6 +48,19 @@ No names or other personal details. `/report.html` (`site/report.html`, `site/re
   variant because the loading page is always `#101820`), the sliding bar and "Getting ready...". The removal script and the
   page `<title>` (the game name) are kept. A page with no `#loading` block gets one (warning). The app checkout is not changed.
 
+- Fast start (owner, 24 Dec 2026: "load only needed components and start the game"):
+  - A Craft game starts with the pack of the ONE activity it opens. The build counts what each year holds
+    (`offers_<year>.json`, written by `overlay/craft/test/web_minigames_test.dart`, read by `year_offers.dart`): the shell picks
+    the activity, the difficulty and the menus from those counts, asks `lazy_packs.dart` for that pack, and starts. The other
+    packs of the year follow 6 at a time in the background; a mixed round, Revise or Timed test waits for them. Lessons are
+    read when opened. No table (failed step): the whole year is read first, as before.
+  - `scripts/fast_start.py` (last step on the web bundle): the first files are downloaded at once and together, and carry
+    `?v=<hash>` (the engine sits in `canvaskit-<hash>/`), which `serve-static.cjs` answers with a year of browser caching.
+    A new file loaded at every start belongs in its `start_files`. `scripts/precompress.mjs` writes the `.br` copies.
+  - `site/warm.js`: the games list fetches those files (`start.json` of the build) while the visitor is choosing; not with
+    data saving on or on 2G.
+  - Tests: `python3 scripts/test_fast_start.py`, `node site/warm.test.js`, `overlay/craft/test/web_lazy_content_test.dart`.
+
 - Icon (browser tab, home screen, bookmarks): always the Active Mind Craft logo, on every page (owner, 23 Dec 2026). Files:
   `site/favicon.ico` and `site/art/icon/` (made from `site/art/brand/logo-mark-light.svg`). `build_game.sh` runs
   `scripts/site_icon.py`, which replaces the app's own icons in the built copy. A new page in `site/` needs the same three

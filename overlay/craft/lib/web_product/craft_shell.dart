@@ -30,6 +30,7 @@ import 'web_shell_layout.dart' show ScoreRoundReset, reportFinalScore;
 import 'web_state.dart';
 import 'topic_art.dart';
 import 'web_state_model.dart';
+import 'year_offers.dart';
 
 /// What the address asks for. `#/learn` with optional subject, year and topic is Learn (the Quick quiz now),
 /// `#/play/<game>` with the same optional parts a minigame; the topic may be `all` (a mixed round). Missing parts
@@ -116,6 +117,9 @@ const Set<String> _endlessGames = {'door_runner', _examDesk};
 /// The only game with a Timed test (games/exam_desk/docs/SPEC.md).
 const String _examDesk = 'exam_desk';
 
+/// What [_CraftShellState._begin] already waited for: a read that brought nothing is not asked for in a loop.
+enum _Read { nothing, topic, year }
+
 enum _Screen { playing, needYear, allDone, ended, empty, unsupported, topicPage, nextTopic, flowSetup }
 
 /// A topic's lesson on screen over the quiz area: [first] is the automatic first visit (Skip and finishing are
@@ -164,7 +168,24 @@ class CraftShell extends StatefulWidget {
     required this.state,
     this.lessonFor,
     this.loadOtherYears,
+    this.offers,
+    this.yearLoaded = true,
+    this.topicLoaded,
+    this.loadTopic,
+    this.loadYear,
   });
+
+  /// The counts of [year] (which activities it has, what each game can play, its lessons). While [yearLoaded] is false
+  /// the choices come from these and [packs] and [open] hold only the activities opened so far. Null: no table, and
+  /// everything of the year is in [open].
+  final YearOffers? offers;
+  final bool yearLoaded;
+
+  /// Whether the questions of this topic key are in [open] while [yearLoaded] is false; [loadTopic] and [loadYear] read
+  /// them and the owner then passes the longer lists.
+  final bool Function(String key)? topicLoaded;
+  final Future<void> Function(String key)? loadTopic;
+  final Future<void> Function()? loadYear;
 
   /// Reads the packs of the years not read yet (they load per year); the owner then passes the longer lists. Null: all
   /// years are already here (tests).
@@ -300,7 +321,7 @@ class _CraftShellState extends State<CraftShell> {
   void didUpdateWidget(CraftShell old) {
     super.didUpdateWidget(old);
     final u = _unsupported;
-    if (!identical(old.open, widget.open)) {
+    if (!identical(old.open, widget.open) || old.yearLoaded != widget.yearLoaded) {
       _offersCache.clear();
       _gameTopicsCache.clear();
     }
@@ -309,10 +330,12 @@ class _CraftShellState extends State<CraftShell> {
       return;
     }
     if (old.year != widget.year) {
+      _waitSeq++;
       _prefetchLessons();
       final after = _afterYear;
       _afterYear = null;
       _offersCache.clear();
+      _gameTopicsCache.clear();
       if (after != null && after.$2.year == widget.year) {
         _begin(after.$1, topic: after.$2);
       } else if (_auto) {
@@ -321,6 +344,36 @@ class _CraftShellState extends State<CraftShell> {
         _begin(_gameId);
       }
     }
+  }
+
+  /// The table the choices for [year] come from until all its questions are here; null: count [CraftShell.open].
+  YearOffers? _table(int year) => !widget.yearLoaded && widget.offers?.year == year ? widget.offers : null;
+
+  /// The questions of [key] can be asked now.
+  bool _hasTopic(String key) => widget.yearLoaded || (widget.topicLoaded?.call(key) ?? true);
+
+  /// Counts the ways into a game; a read that a later choice overtook does nothing when it arrives.
+  int _waitSeq = 0;
+
+  /// Reads the questions of [key] (null: the whole year), then runs [then], unless the player chose something else
+  /// meanwhile. A failed read runs it too: the shell then says there are no questions.
+  Future<void> _afterContent(String? key, FutureOr<void> Function() then) async {
+    final seq = ++_waitSeq;
+    if (_round == null || _screen != _Screen.playing) {
+      setState(() {
+        _round = null; // the spinner
+        _screen = _Screen.playing;
+      });
+    }
+    try {
+      await (key == null ? widget.loadYear?.call() : widget.loadTopic?.call(key));
+    } on Object {
+      // nothing arrived
+    }
+    if (!mounted) return;
+    await WidgetsBinding.instance.endOfFrame; // the owner's longer lists reach this widget with the next frame
+    if (!mounted || seq != _waitSeq) return;
+    await then();
   }
 
   TopicRef? _find(List<TopicRef> topics, String subject, String id) {
@@ -332,7 +385,9 @@ class _CraftShellState extends State<CraftShell> {
 
   /// The topics of [year]: Maths then English (then any other subject), each in the teaching order of topics.yaml.
   List<TopicRef> _topicsOf(int year) {
-    final subjects = {for (final p in widget.open) p.subject}.toList()
+    final table = _table(year);
+    final keys = table?.packs.keys.map((k) => k.split('/')).toList();
+    final subjects = (keys != null ? {for (final k in keys) k.first} : {for (final p in widget.open) p.subject}).toList()
       ..sort((a, b) {
         int rank(String s) => s == 'maths' ? 0 : (s == 'english' ? 1 : 2);
         final r = rank(a).compareTo(rank(b));
@@ -340,10 +395,12 @@ class _CraftShellState extends State<CraftShell> {
       });
     final out = <TopicRef>[];
     for (final subject in subjects) {
-      final ids = {
-        for (final p in widget.open)
-          if (p.subject == subject && p.year == year) p.topic,
-      };
+      final ids = keys != null
+          ? {for (final k in keys) if (k.first == subject) k.last}
+          : {
+              for (final p in widget.open)
+                if (p.subject == subject && p.year == year) p.topic,
+            };
       final order = widget.topics?.orderFor(subject, year) ?? const <String>[];
       final listed = [...order.where(ids.contains), ...(ids.toList()..sort()).where((t) => !order.contains(t))];
       for (final id in listed) {
@@ -363,6 +420,8 @@ class _CraftShellState extends State<CraftShell> {
     final game = _gameFor(gameId);
     if (game.id == quickQuizGame.id) return all;
     return _gameTopicsCache.putIfAbsent('${game.id}/$year', () {
+      final table = _table(year)?.games[game.id];
+      if (table != null) return [for (final t in all) if ((table[t.key]?.playable ?? 0) >= game.minPool) t];
       final counts = <String, int>{};
       for (final p in widget.open) {
         if (p.year == year && game.canPlay(p)) {
@@ -597,18 +656,10 @@ class _CraftShellState extends State<CraftShell> {
   /// Learn counts by question type only (it plays what its types allow); every other game by `canPlay`. A game offers
   /// an activity difficulty only with 20 or more questions in it (`ActivityOffer.offers`).
   List<ActivityOffer> _offersFor(MiniGame game, int year) => _offersCache.putIfAbsent('${game.id}/$year', () {
-        final isQuiz = game.id == quickQuizGame.id;
-        final counts = <String, List<int>>{};
-        for (final p in widget.open) {
-          if (p.year != year) continue;
-          if (isQuiz ? !game.itemTypes.contains(p.item.type) : !game.canPlay(p)) continue;
-          final d = Difficulty.fromItem(p.item.difficulty);
-          if (d == null) continue;
-          (counts['${p.subject}/$year/${p.topic}'] ??= [0, 0, 0])[d.index]++;
-        }
+        final counts = _table(year)?.games[game.id] ?? countOffers(game, year, widget.open, isQuiz: game.id == quickQuizGame.id);
         return [
           for (final t in _topicsOf(year))
-            if (counts[t.key] != null) ActivityOffer(t.key, easy: counts[t.key]![0], medium: counts[t.key]![1], hard: counts[t.key]![2]),
+            if (counts[t.key] case final c? when c.easy + c.medium + c.hard > 0) ActivityOffer(t.key, easy: c.easy, medium: c.medium, hard: c.hard),
         ];
       });
 
@@ -691,6 +742,7 @@ class _CraftShellState extends State<CraftShell> {
   /// supports that is not done at easy, then on round the circle, or only the hard-set difficulty. When this game has
   /// nothing left, the next-topic screen says so and proposes another game or Learn.
   Future<void> _beginAuto({String? gameId, bool lessonChecked = false, int? count}) async {
+    _waitSeq++;
     if (_divertToFlow(gameId ?? _gameId)) return;
     final year = widget.year;
     if (year == null) {
@@ -733,7 +785,7 @@ class _CraftShellState extends State<CraftShell> {
 
   /// One Auto select round of [game] on [step]. With a lesson the player has not read or skipped (Learn only), the
   /// lesson is offered first (Skip is always there).
-  Future<void> _startAutoStep(MiniGame game, AutoStep step, {bool lessonChecked = false, int? count}) async {
+  Future<void> _startAutoStep(MiniGame game, AutoStep step, {bool lessonChecked = false, int? count, bool contentRead = false}) async {
     final year = widget.year;
     if (year == null) return;
     final topic = _topicOfKey(year, step.activityKey);
@@ -751,6 +803,9 @@ class _CraftShellState extends State<CraftShell> {
         _openLesson(topic, first: true);
         return;
       }
+    }
+    if (!contentRead && !_hasTopic(topic.key)) {
+      return _afterContent(topic.key, () => _startAutoStep(game, step, lessonChecked: true, count: count, contentRead: true));
     }
     final session = _session(game, topic.subject, year, topic.id, count: count ?? 10, minPool: 1, difficulty: step.difficulty);
     if (session == null) {
@@ -774,6 +829,7 @@ class _CraftShellState extends State<CraftShell> {
       _round = _attachRun(_Round(game, session, topic, null, ++_epoch, step: step, startAtOnce: _takeStartAtOnce()));
       _toast = null;
     });
+    _lessonOfRound(topic);
   }
 
   /// One answer: the pass rule moves (by activity and difficulty, whichever game and mode), the save follows, and a
@@ -912,15 +968,26 @@ class _CraftShellState extends State<CraftShell> {
     if (here != null) {
       final next = _topicOfKey(year, here.activityKey);
       if (next != null) {
-        r.topic = next;
-        r.offeredLower = false;
-        r.step = here;
-        _autoStep = here;
-        ladder.moveTo(here.difficulty);
-        r.session.replaceQueue();
-        widget.state.played(r.game.id, next.key);
-        saveWebState(widget.state);
-        _showToast(StruggleWords.comeBackLater);
+        void move() {
+          r.topic = next;
+          r.offeredLower = false;
+          r.step = here;
+          _autoStep = here;
+          ladder.moveTo(here.difficulty);
+          r.session.replaceQueue();
+          widget.state.played(r.game.id, next.key);
+          saveWebState(widget.state);
+          _showToast(StruggleWords.comeBackLater);
+        }
+
+        if (_hasTopic(next.key)) {
+          move();
+        } else {
+          // The run goes on with its own questions until the new activity is here.
+          _afterContent(next.key, () {
+            if (_round?.epoch == r.epoch && identical(r.step, step) && _hasTopic(next.key)) move();
+          });
+        }
         return;
       }
     }
@@ -1152,6 +1219,7 @@ class _CraftShellState extends State<CraftShell> {
     final year = widget.year;
     if (year == null) return;
     if (widget.lessonFor == null && widget.services.learning == null) return;
+    if (widget.offers?.year == year) return; // the table names the lessons; the one of the round is read with it
     for (final t in _topicsOf(year)) {
       final l = await _lessonFor(t);
       if (!mounted) return;
@@ -1160,18 +1228,29 @@ class _CraftShellState extends State<CraftShell> {
     if (mounted) setState(() {});
   }
 
+  /// Reads the lesson of the activity on screen, for its Lesson button.
+  Future<void> _lessonOfRound(TopicRef t) async {
+    if (_lessons.containsKey(t.key) || !(widget.offers?.lessons.containsKey(t.key) ?? false)) return;
+    final l = await _lessonFor(t);
+    if (mounted && l != null && t.key == _current?.key) setState(() {});
+  }
+
   Set<String> get _lessonKeys => {
+        ...?widget.offers?.lessons.keys,
         for (final e in _lessons.entries)
           if (e.value != null) e.key,
       };
 
   Set<String> get _updatedKeys => {
+        for (final e in widget.offers?.lessons.entries ?? const <MapEntry<String, int>>[])
+          if (widget.state.lessons[e.key]?.updatedFor(e.value) ?? false) e.key,
         for (final e in _lessons.entries)
           if (e.value != null && (widget.state.lessons[e.key]?.updatedFor(e.value!.version) ?? false)) e.key,
       };
 
   /// The topic page: the lesson and the questions as two clear choices. A topic with no lesson opens the quiz.
   Future<void> _showTopicPage(TopicRef t) async {
+    _waitSeq++;
     final lesson = await _lessonFor(t);
     if (!mounted) return;
     if (lesson == null) {
@@ -1188,7 +1267,8 @@ class _CraftShellState extends State<CraftShell> {
 
   /// Starts a round of [gameId]. With no [topic] the default is used (the last topic of this game, else the first
   /// topic of the year that is not known).
-  void _begin(String gameId, {TopicRef? topic, String? mixed, bool lessonChecked = false, int? count, Difficulty? difficulty}) {
+  void _begin(String gameId, {TopicRef? topic, String? mixed, bool lessonChecked = false, int? count, Difficulty? difficulty, _Read read = _Read.nothing}) {
+    _waitSeq++;
     if (_divertToFlow(gameId)) return;
     // Choosing anything by hand leaves Auto select (the player can come back to it from the activity list at any time).
     _auto = false;
@@ -1221,7 +1301,8 @@ class _CraftShellState extends State<CraftShell> {
         return;
       }
     }
-    _lessonView = null;
+    // A lesson opened over the round while its questions were on the way stays open.
+    if (read == _Read.nothing) _lessonView = null;
     final topics = _topicsOf(year);
     if (topics.isEmpty) {
       setState(() {
@@ -1244,6 +1325,11 @@ class _CraftShellState extends State<CraftShell> {
         return;
       }
     }
+    // The questions of this activity (a mixed round: of the year) first, when they are not here yet.
+    if (t == null ? (!widget.yearLoaded && read != _Read.year) : (read == _Read.nothing && !_hasTopic(t.key))) {
+      _afterContent(t?.key, () => _begin(gameId, topic: t, mixed: mixed, lessonChecked: true, count: count, difficulty: difficulty, read: t == null ? _Read.year : _Read.topic));
+      return;
+    }
     var game = _gameFor(gameId);
     final subject = t?.subject ?? mixed!;
     // The difficulty this game plays on a chosen topic: the hard-set one, else the lowest not yet passed. Every answer
@@ -1262,6 +1348,11 @@ class _CraftShellState extends State<CraftShell> {
     if (session == null && (step != null || (tKey != null && _mode.fixed != null))) {
       step = null;
       session = _session(game, subject, year, t?.id, count: count);
+    }
+    if (session == null && !widget.yearLoaded && read != _Read.year) {
+      // What to propose instead is found in the questions of the whole year.
+      _afterContent(null, () => _begin(gameId, topic: t, mixed: mixed, lessonChecked: true, count: count, difficulty: difficulty, read: _Read.year));
+      return;
     }
     if (session == null && game.id != quickQuizGame.id) {
       // No Quick quiz here: propose the games that can run this topic instead.
@@ -1316,13 +1407,14 @@ class _CraftShellState extends State<CraftShell> {
       saveWebState(widget.state);
     }
     final id = t?.id ?? 'all';
-    replaceHash(game.id == quickQuizGame.id ? '#/learn/$subject/$year/$id' : '#/play/${game.id}/$subject/$year/$id');
+    if (_lessonView == null) replaceHash(game.id == quickQuizGame.id ? '#/learn/$subject/$year/$id' : '#/play/${game.id}/$subject/$year/$id');
     setState(() {
       _gameId = game.id;
       _screen = _Screen.playing;
       _round = _attachRun(_Round(game, round, t, mixed, ++_epoch, step: step, startAtOnce: _takeStartAtOnce()));
       _toast = null;
     });
+    if (t != null) _lessonOfRound(t);
   }
 
   // ---- Revise and Timed test (web_play_flows.dart) --------------------------------------------------------------------
@@ -1337,9 +1429,20 @@ class _CraftShellState extends State<CraftShell> {
   }
 
   void _showSetup(String gameId) {
+    _waitSeq++;
     _auto = false;
     _autoStep = null;
     _clearProposal();
+    // The completed work is spread over the year: read the rest of it first (the setup shows a spinner until then).
+    if (!widget.yearLoaded && !_flowRead && widget.year != null) {
+      setState(() => _round = null);
+      _afterContent(null, () {
+        _flowRead = true; // also when it failed: the setup then shows what is here
+        _showSetup(gameId);
+        _flowRead = false;
+      });
+      return;
+    }
     setState(() {
       _gameId = _gameFor(gameId).id;
       _round = null;
@@ -1348,6 +1451,8 @@ class _CraftShellState extends State<CraftShell> {
       _screen = widget.year == null ? _Screen.needYear : _Screen.flowSetup;
     });
   }
+
+  bool _flowRead = false;
 
   void _setFlow(PlayFlow f) {
     if (f == PlayFlow.timed && _gameFor(_gameId).id != _examDesk) return;

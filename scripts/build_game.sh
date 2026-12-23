@@ -72,38 +72,12 @@ cd "$TMP/app"
 flutter pub get >/dev/null
 # --pwa-strategy=none: the page is served at /<game>/ while its files live under /_b/<id>/, outside the service worker's scope.
 flutter build web --release --no-web-resources-cdn --pwa-strategy=none --base-href "$BASE_HREF" -t lib/web_product/main_web.dart
-# Craft: list the app's real minigames (free or coin-locked, item types, years) for the catalog page.
+# Craft: list the app's real minigames (free or coin-locked, item types, years) for the catalog page, and count what each
+# year holds (offers_<year>.json next to the packs): a game then starts with the pack of one activity instead of the whole
+# year (overlay/craft lib/web_product/year_offers.dart, lazy_packs.dart).
 if [ "$FAMILY" = craft ] && [ -f "$TMP/app/test/web_minigames_test.dart" ]; then
-  MINIGAMES_OUT="$TMP/app/build/web/minigames.json" flutter test test/web_minigames_test.dart >/dev/null 2>&1 \
-    || echo "WARNING: could not list the minigames for $SLUG; the catalog will show Quick quiz only"
-fi
-# Craft games read their content packs one year at a time (overlay/craft lib/web_product/lazy_packs.dart). Over a real
-# network each file is a round trip, so the page itself starts the downloads for the year the player will open (the
-# year in the address, else the saved one): it reads index.json, then fetches the packs and lessons of that year in
-# parallel. The app's own reads of the same files take over those in-flight requests (one download, not two); a file the
-# app asks for that was not prefetched is fetched normally. No saved year yet = only index.json and topics.yaml.
-if [ "$FAMILY" = craft ] && [ -d "$TMP/app/assets/content" ]; then
-  python3 - "$TMP/app/build/web/index.html" <<'PY'
-import sys
-p = sys.argv[1]
-s = open(p).read()
-js = r"""(function(){try{
-var B='assets/assets/content/',P={},nf=window.fetch;
-function abs(u){return new URL(u,document.baseURI).href}
-function pre(f){var u=abs(B+f);return P[u]=nf.call(window,u)}
-function year(){var h=location.hash,m=/^#\/play\/[^\/]+\/[^\/]+\/(\d{1,2})(?:\/|$)/.exec(h)||/^#\/(?:learn|lesson|topic)\/[^\/]+\/(\d{1,2})(?:\/|$)/.exec(h);
-if(m)return +m[1];try{var s=JSON.parse(localStorage.getItem('amc.state'));if(s&&typeof s.year==='number')return s.year}catch(e){}return null}
-window.fetch=function(i,o){try{var u=typeof i==='string'?i:(i&&i.url);u=u&&abs(u);var m=String((o&&o.method)||(i&&i.method)||'GET').toUpperCase();
-if(u&&P[u]&&m==='GET'){var p=P[u];delete P[u];return p.then(function(r){return r.ok?r.clone():nf.call(window,i,o)},function(){return nf.call(window,i,o)})}}catch(e){}
-return nf.apply(window,arguments)};
-pre('topics.yaml');
-pre('index.json').then(function(r){return r.clone().json()}).then(function(ix){var y=year();if(y===null)return;
-(ix.packs||[]).forEach(function(p){if(p.year===y){if(p.file&&p.file.path)pre(p.file.path);if(p.lesson&&p.lesson.path)pre(p.lesson.path)}})}).catch(function(){});
-}catch(e){}})();"""
-tag = '<script>' + js + '</script>'
-assert '</head>' in s
-open(p, 'w').write(s.replace('</head>', tag + '</head>', 1))
-PY
+  MINIGAMES_OUT="$TMP/app/build/web/minigames.json" OFFERS_OUT="$TMP/app/build/web/assets/assets/content" flutter test test/web_minigames_test.dart >/dev/null 2>&1 \
+    || echo "WARNING: could not list the minigames for $SLUG; the catalog will show Quick quiz only and games read a whole year before they start"
 fi
 # Loading screen: the app's own web/index.html shows its icon and "<family> Games" until the first frame; show the
 # Active Mind Craft logo (inline, dark variant: the loading page is always dark) with the same bar and text instead.
@@ -115,11 +89,14 @@ python3 "$ROOT/scripts/loading_logo.py" "$TMP/app/build/web/index.html" "$ROOT/s
 python3 "$ROOT/scripts/web_names.py" "$TMP/app/build/web" || echo "WARNING: could not neutralise the app name in $SLUG"
 # Icon: the Active Mind Craft logo in the browser tab and on the home screen, never the app's own icon.
 python3 "$ROOT/scripts/site_icon.py" "$TMP/app/build/web" "$ROOT/site" || echo "WARNING: could not set the site icon in $SLUG"
+# Fast start: the first files at once and together, kept by the browser between games; the big ones compressed ahead.
+python3 "$ROOT/scripts/fast_start.py" "$TMP/app/build/web" || echo "WARNING: fast start not applied to $SLUG; it loads step by step"
+node "$ROOT/scripts/precompress.mjs" "$TMP/app/build/web" || echo "WARNING: $SLUG not precompressed; the server compresses on first use"
 # build-info.json: which commits this build came from (served at <base>/build-info.json).
 CONTENT_SHA="$(git -C "${GAME_CONTENT_DIR:-$ROOT/../game-content}" log -1 --format=%H -- packs skills.yaml topics.yaml skill_names.yaml catalogue.yaml catalogue.json 2>/dev/null || echo unknown)"
 printf '{"slug":"%s","app":"%s","appCommit":"%s","gamesCommit":"%s","gamesWebCommit":"%s","contentCommit":"%s","builtAt":"%s"}\n' \
   "$SLUG" "$REPO" "$APP_SHA" "$FACTORY_SHA" "$WEB_SHA" "$CONTENT_SHA" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > build/web/build-info.json
 # Versions (owner, 2026-12-19): no label is drawn over the page any more. The app, games and site commits above are in
 # build-info.json, and the web shell reads that file and shows them at the bottom of the left panel (phone: the menu).
-rm -rf "$OUT"; mkdir -p "$(dirname "$OUT")"; cp -R build/web "$OUT"
+rm -rf "$OUT"; mkdir -p "$(dirname "$OUT")"; cp -Rp build/web "$OUT"   # -p: the server ignores a .br older than its file
 echo "Built $SLUG into $OUT"
