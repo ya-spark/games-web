@@ -15,6 +15,7 @@ import 'package:game_core/engine/engine.dart';
 import '../ui/game_registry.dart';
 import '../ui/kit/ds_art.dart';
 import '../ui/theme/app_theme.dart';
+import '../ui/theme/color_themes.dart';
 import '../ui/theme/design_loader.dart';
 import '../ui/theme/design_scope.dart';
 import '../ui/theme/design_tokens.dart';
@@ -29,6 +30,7 @@ import 'web_rules.dart';
 import 'web_shell_layout.dart';
 import 'web_state.dart';
 import 'web_state_model.dart' show renamedGameIds;
+import 'web_theme.dart';
 
 Future<void> main() async {
   keepAddressAsIs();
@@ -81,22 +83,31 @@ class WebProductApp extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ValueListenableBuilder<String>(
+        valueListenable: webThemeChoice,
+        builder: (context, choice, _) => _themed(context, choice),
+      );
+
+  Widget _themed(BuildContext context, String choice) {
     final cfg = services.config;
     final mode = design?.app.resolveMode(DesignMode.game);
+    // Classic keeps the build's own colours; the other themes replace them with the apps' tested colour sets.
+    final colors = choice == 'classic'
+        ? null
+        : themePalette(ColorThemeSpec(choice, choice == 'dark' ? cfg.themeSeedColor : webThemes.firstWhere((t) => t.$1 == choice).$3.toARGB32(), dark: choice == 'dark'));
     final theme = design != null
         ? buildDesignTheme(
             app: design!.app,
             shared: design!.shared,
             mode: mode!,
             level: null,
-            colorOverrides: null,
+            colorOverrides: colors,
           )
         : ThemeData(
             useMaterial3: true,
             colorScheme: ColorScheme.fromSeed(
-              seedColor: Color(cfg.themeSeedColor),
-              brightness: cfg.themeDark ? Brightness.dark : Brightness.light,
+              seedColor: choice == 'classic' || choice == 'dark' ? Color(cfg.themeSeedColor) : webThemes.firstWhere((t) => t.$1 == choice).$3,
+              brightness: choice == 'dark' || (choice == 'classic' && cfg.themeDark) ? Brightness.dark : Brightness.light,
             ),
           );
     return ServicesScope(
@@ -111,7 +122,7 @@ class WebProductApp extends StatelessWidget {
                 design: design!,
                 mode: mode!,
                 level: null,
-                colorOverrides: null,
+                colorOverrides: colors,
                 child: child!,
               ),
         home: _home(),

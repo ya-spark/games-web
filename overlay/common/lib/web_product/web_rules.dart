@@ -14,6 +14,7 @@ import 'web_progress_view.dart' show readBest;
 import 'web_rules_data.dart';
 import 'web_rules_model.dart';
 import 'web_shell_layout.dart';
+import 'web_theme.dart';
 
 /// The text for every game, by game id (generated: see web_rules_data.dart).
 const Map<String, GameRules> webRules = webRulesData;
@@ -225,6 +226,7 @@ class _RulesGateState extends State<RulesGate> {
               ]),
             ),
           ),
+          const WebThemeButton(),
         ],
       );
 
@@ -267,6 +269,7 @@ class _RulesGateState extends State<RulesGate> {
                   ]),
                 ),
         ),
+        const WebThemeButton(),
       ],
     );
   }
