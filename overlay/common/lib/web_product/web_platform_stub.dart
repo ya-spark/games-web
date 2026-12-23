@@ -30,3 +30,20 @@ final List<void Function()> inputListeners = [];
 void listenForInput(void Function() onInput) => inputListeners.add(onInput);
 
 bool pageVisible() => true;
+
+/// What the browser can do, for tests of the full screen button.
+bool stubFullscreenSupported = true;
+bool _fullscreen = false;
+void Function()? _onFullscreen;
+
+bool fullscreenSupported() => stubFullscreenSupported;
+
+bool isFullscreen() => _fullscreen;
+
+/// Also what Esc does in a browser: the state changes and the listener is told.
+void setFullscreen(bool on) {
+  _fullscreen = on;
+  _onFullscreen?.call();
+}
+
+void listenForFullscreen(void Function() onChange) => _onFullscreen = onChange;

@@ -109,6 +109,9 @@ class WebPanelsLayout extends StatefulWidget {
 class _WebPanelsLayoutState extends State<WebPanelsLayout> {
   final GameScoreBoard _board = GameScoreBoard();
 
+  /// Keeps the round when the window crosses a layout width (going full screen does): the game moves, it is not rebuilt.
+  final GlobalKey _game = GlobalKey();
+
   @override
   void initState() {
     super.initState();
@@ -161,7 +164,7 @@ class _WebPanelsLayoutState extends State<WebPanelsLayout> {
 
   @override
   Widget build(BuildContext context) {
-    final game = RepaintBoundary(child: ClipRect(child: widget.child));
+    final game = RepaintBoundary(key: _game, child: ClipRect(child: widget.child));
     return GameHostScope(
       host: WebGameHost(_board),
       // Material under the panels: plain Text needs one (no debug underline), and it paints nothing.

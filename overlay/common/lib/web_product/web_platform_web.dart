@@ -2,6 +2,7 @@
 // Browser side of web_platform.dart (package:web). Every call is guarded: a browser that blocks storage or the network
 // simply behaves as if nothing was stored or fetched.
 import 'dart:js_interop';
+import 'dart:js_interop_unsafe';
 
 import 'package:flutter_web_plugins/url_strategy.dart';
 import 'package:web/web.dart' as web;
@@ -71,5 +72,46 @@ bool pageVisible() {
     return web.document.visibilityState == 'visible';
   } on Object {
     return true;
+  }
+}
+
+/// False where the page cannot go full screen (Safari on iPhone, an embedded frame without permission).
+bool fullscreenSupported() {
+  try {
+    // Asked for by name first: an older browser has no such property at all.
+    return web.document.has('fullscreenEnabled') && web.document.fullscreenEnabled;
+  } on Object {
+    return false;
+  }
+}
+
+bool isFullscreen() {
+  try {
+    return web.document.fullscreenElement != null;
+  } on Object {
+    return false;
+  }
+}
+
+/// The whole page goes full screen, not only the game, so the top bar and Flutter's dialogs stay usable. Must be called
+/// from a tap or a key press. A refusal is ignored: the page simply stays as it is.
+Future<void> setFullscreen(bool on) async {
+  try {
+    if (on) {
+      await web.document.documentElement?.requestFullscreen().toDart;
+    } else {
+      await web.document.exitFullscreen().toDart;
+    }
+  } on Object {
+    // Refused by the browser.
+  }
+}
+
+/// Calls [onChange] whenever full screen starts or ends, also by Esc or the phone's back gesture.
+void listenForFullscreen(void Function() onChange) {
+  try {
+    web.document.addEventListener('fullscreenchange', ((web.Event _) => onChange()).toJS);
+  } on Object {
+    // No events: the icon does not follow Esc.
   }
 }

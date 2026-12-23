@@ -234,6 +234,8 @@ void main() {
     await _pump(tester, _pool(), WebState(), size: const Size(1280, 720));
     expect(find.byKey(const Key('web.bar.difficulty')), findsOneWidget);
     expect(find.text('Difficulty: Auto'), findsOneWidget);
+    // The test font is about twice as wide as the real one, so here the bar has to be scrolled to reach it.
+    await tester.ensureVisible(find.byKey(const Key('web.bar.difficulty')));
     await tester.tap(find.byKey(const Key('web.bar.difficulty')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('web.difficulty.auto')), findsOneWidget);

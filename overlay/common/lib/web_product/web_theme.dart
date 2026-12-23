@@ -3,6 +3,7 @@
 // `amc.color`. Classic with nothing saved is the build's own look. The colour sets are the apps' own (color_themes.dart).
 import 'package:flutter/material.dart';
 
+import 'web_fullscreen.dart' show barIconStyle;
 import 'web_platform.dart';
 
 const String webThemeKey = 'amc.theme';
@@ -42,6 +43,7 @@ class WebThemeButton extends StatelessWidget {
         key: const Key('web.theme.button'),
         tooltip: 'Theme',
         padding: EdgeInsets.zero,
+        style: barIconStyle,
         icon: const Icon(Icons.palette_outlined),
         onSelected: setWebTheme,
         itemBuilder: (context) => [

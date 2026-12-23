@@ -214,7 +214,8 @@ class GameMenuButton extends StatelessWidget {
                 const Text('Game', key: Key('web.bar.gameLabel')),
                 if (currentTitle != null)
                   ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 180),
+                    // Shorter on a tablet, so a long game name does not push the Activity button out of view.
+                    constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width < 1100 ? 110 : 180),
                     child: Text(': $currentTitle', key: const Key('web.bar.gameName'), overflow: TextOverflow.ellipsis),
                   ),
                 const Icon(Icons.arrow_drop_down),

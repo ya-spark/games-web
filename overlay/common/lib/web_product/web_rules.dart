@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'web_bar.dart';
+import 'web_fullscreen.dart';
 import 'web_platform.dart';
 import 'web_progress_view.dart' show readBest;
 import 'web_rules_data.dart';
@@ -226,6 +227,7 @@ class _RulesGateState extends State<RulesGate> {
               ]),
             ),
           ),
+          const WebFullscreenButton(),
           const WebThemeButton(),
         ],
       );
@@ -269,6 +271,7 @@ class _RulesGateState extends State<RulesGate> {
                   ]),
                 ),
         ),
+        const WebFullscreenButton(),
         const WebThemeButton(),
       ],
     );
