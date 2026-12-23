@@ -14,12 +14,12 @@ games.yaml lists BUILDS (internal ids y0, y7, y11, p1, p2); the public unit is t
 - `craft`: the year bands of the learning builds ({"slug": "y0", minYear, maxYear}); `builds`: every live build id.
 - `years`: for every year with free content, the topics in teaching order, merged over all learning builds.
 - routes.json (next to catalog.json): what the server needs: builds with bands, the legacy addresses, every game address
-  with its build list, ids that were renamed. sitemap.xml lists /learn/ and the QUALIFIED games only (hidden games keep working by their address); robots.txt points to it
+  with its build list, ids that were renamed. sitemap.xml lists /learn/ and the prod games only (hidden games keep working by their address); robots.txt points to it
   and disallows /go/ (the games list, noindex while the site is under development; the root is a noindex placeholder).
 - Qualification (game-factory `registry/qualification.yaml`, the pinned factory checkout next to games-web, or `--qualification`):
-  every game card gets `state` = the game's overall state (`not_yet`, `testing` or `qualified`; the weakest over its question
-  types). A catalog game that matches no factory game (by id or by QUAL_ALIASES) is `not_yet` and listed on stderr. The state
-  is data; the pages decide what a player sees (site/visibility.js: players see qualified only; `?show=` is for developers).
+  every game card gets `state` = the game's overall state (`backlog`, `dev` or `prod`; the weakest over its question
+  types). A catalog game that matches no factory game (by id or by QUAL_ALIASES) is `backlog` and listed on stderr. The state
+  is data; the pages decide what a player sees (site/visibility.js: players see prod only; `?show=` is for developers).
 - Fails when two games get the same address or one is a reserved word. Nothing here needs a network.
 """
 import argparse
@@ -137,13 +137,13 @@ SITE = "https://activemindcraft.com"
 # App-side game ids that differ from the factory game id (the apps pin an older factory; see patch_renamed_games.py).
 QUAL_ALIASES = {"equation_builder": "bridge_builder", "true_false": "judge_bot", "series_builder": "domino_chain",
                 "snake": "parcel_train", "runner": "wind_up_dash", "bricks": "brick_breaker", "stack": "stack_tower"}
-QUAL_STATES = ["not_yet", "testing", "qualified"]  # weakest first
+QUAL_STATES = ["backlog", "dev", "prod"]  # weakest first
 QUAL_TYPE_RE = re.compile(r"^      (\w+): \{set: (\w+), state: (\w+),")
 
 
 def read_qualification(path):
     """{factory game id: overall state} from registry/qualification.yaml (the weakest state over the game's types).
-    No file = {} (every game then reads not_yet)."""
+    No file = {} (every game then reads backlog)."""
     path = Path(path)
     if not path.is_file():
         return {}
@@ -157,15 +157,15 @@ def read_qualification(path):
         m = QUAL_TYPE_RE.match(line)
         if m and cur is not None and m.group(3) in QUAL_STATES:
             states[cur].append(m.group(3))
-    return {g: min(v, key=QUAL_STATES.index) if v else "not_yet" for g, v in states.items()}
+    return {g: min(v, key=QUAL_STATES.index) if v else "backlog" for g, v in states.items()}
 
 
 def qualification_state(game_id, quals):
-    """(state, matched). An id that matches no factory game is not_yet and not matched."""
+    """(state, matched). An id that matches no factory game is backlog and not matched."""
     gid = QUAL_ALIASES.get(game_id, game_id)
     if gid in quals:
         return quals[gid], True
-    return "not_yet", False
+    return "backlog", False
 
 
 def address_of(game_id):
@@ -260,7 +260,7 @@ def main():
     merged = merge_games(rows, bands)
     quals = read_qualification(a.qualification)
     if not quals:
-        print(f"warning: no qualification data at {a.qualification}: every game is not_yet", file=sys.stderr)
+        print(f"warning: no qualification data at {a.qualification}: every game is backlog", file=sys.stderr)
     unmatched = []
     games, routes, seen = [], {}, {}
     for e in merged:
@@ -298,10 +298,10 @@ def main():
         "legacy": legacy, "renamed": RENAMED, "games": routes,
     }
     (outp.parent / "routes.json").write_text(json.dumps(route_doc, indent=1) + "\n")
-    # Players see only qualified games (owner, 2026-12-19): the sitemap lists /learn/ and qualified games only. The root (an
+    # Players see only prod games (owner, 2026-12-19): the sitemap lists /learn/ and prod games only. The root (an
     # "under development" placeholder) and the games list /go/ are noindex and left out (owner, 2026-12-21).
     # A hidden game's build and address keep working; routes.json still has every game.
-    listed = {c["slug"] for c in games if c["state"] == "qualified"}
+    listed = {c["slug"] for c in games if c["state"] == "prod"}
     urls = [f"{a.site}/{k}/" for k in sorted(routes, key=lambda k: (k != "learn", k)) if k == "learn" or k in listed]
     (outp.parent / "sitemap.xml").write_text(
         '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
@@ -309,7 +309,7 @@ def main():
     (outp.parent / "robots.txt").write_text(f"User-agent: *\nAllow: /\nDisallow: /go/\n\nSitemap: {a.site}/sitemap.xml\n")
     topics = sum(len(v) for v in out["years"].values())
     if unmatched:
-        print(f"qualification: no factory game for {', '.join(unmatched)}: not_yet", file=sys.stderr)
+        print(f"qualification: no factory game for {', '.join(unmatched)}: backlog", file=sys.stderr)
     counts = {k: sum(1 for g in games if g["state"] == k) for k in QUAL_STATES}
     print("qualification: " + ", ".join(f"{v} {k}" for k, v in counts.items()))
     print(f"catalog: {len(games)} games, {len(out['years'])} years, {topics} topics -> {a.out} (+ routes.json, sitemap.xml, robots.txt)")

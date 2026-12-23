@@ -11,6 +11,7 @@ import 'package:APP_PKG/ui/game_registry.dart';
 import 'package:APP_PKG/ui/kit/ds_art.dart' show DsGameArt;
 import 'package:APP_PKG/ui/quick_quiz_screen.dart';
 import 'package:APP_PKG/web_product/craft_shell.dart';
+import 'package:APP_PKG/web_product/web_rules.dart' show RulesGate;
 import 'package:APP_PKG/web_product/web_state_model.dart';
 import 'helpers/fake_services.dart';
 
@@ -602,4 +603,32 @@ void main() {
     expect(vertical, findsOneWidget);
     expect(tester.state<ScrollableState>(vertical).position.maxScrollExtent, 0);
   });
+
+  // The phone menu slides away just after the tap on Game, so its button is gone when the player picks (owner, 23 Dec 2026).
+  for (final size in const [Size(390, 844), Size(844, 390), Size(1280, 720)]) {
+    testWidgets('picking another game in the Game menu opens it at ${size.width.toInt()}x${size.height.toInt()}', (tester) async {
+      final state = WebState();
+      await _pump(tester, state, year: 3, size: size);
+      final menu = find.byKey(const Key('web.menu.button'));
+      final phone = size.width < 1100;
+      expect(menu, phone ? findsOneWidget : findsNothing);
+      if (phone) {
+        await tester.tap(menu);
+        await _settle(tester);
+      }
+      await tester.tap(find.byKey(const Key('web.bar.game')));
+      await _settle(tester);
+      await _settle(tester);
+      expect(find.byKey(const Key('web.menu.drawer')), findsNothing); // the phone menu has closed under the list
+      final other = appGames.entries.firstWhere((e) =>
+          e.game.id != quickQuizGame.id && find.byKey(Key('web.bar.game.icon.${e.game.id}')).evaluate().isNotEmpty);
+      final row = find.byKey(Key('web.bar.game.icon.${other.game.id}'));
+      await tester.ensureVisible(row);
+      await tester.pump();
+      await tester.tap(row);
+      await _settle(tester);
+      tester.takeException();
+      expect(tester.widget<RulesGate>(find.byType(RulesGate)).gameId, other.game.id);
+    });
+  }
 }

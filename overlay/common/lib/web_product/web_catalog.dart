@@ -7,35 +7,34 @@ import 'web_platform.dart';
 import 'web_state_model.dart' show renamedGameIds;
 
 // Which games a player may pick on a game page: the same rule as the homepage (site/visibility.js, window.AMCShow;
-// owner, 2026-12-21: "same rule everywhere in game"). Players see only `qualified` games; a developer picks more with the
-// homepage flag `?show=<list>`, which the homepage saves in localStorage `amc.show` (same origin, so the game pages read
-// it here). The game pages never read `?show=` themselves: the homepage owns setting it.
+// owner, 2026-12-21: "same rule everywhere in game"). Players see only `prod` games; a developer picks another view with
+// the homepage flag `?show=prod|dev|backlog|all`, which the homepage saves in localStorage `amc.show` (same origin, so the
+// game pages read it here). The game pages never read `?show=` themselves: the homepage owns setting it.
 
-/// The player rule. Mirrors PLAYER_DEFAULT in site/visibility.js: change both together. A list such as 'qualified', or
-/// 'everything' for every game.
-const String playerShowDefault = 'qualified';
+/// The player rule. Mirrors PLAYER_DEFAULT in site/visibility.js: change both together. A state, or 'everything' for
+/// every game.
+const String playerShowDefault = 'prod';
 
 /// The localStorage key the homepage saves the developer's `?show=` choice in (SHOW_KEY in site/visibility.js).
 const String showStorageKey = 'amc.show';
 
-/// The state tokens of the rule, as in site/visibility.js (the catalog's `not_yet` is `notyet` here).
-const List<String> showStates = ['qualified', 'testing', 'notyet'];
+/// The game states, as in site/visibility.js and the catalog.
+const List<String> showStates = ['prod', 'dev', 'backlog'];
 
-/// A `?show=` / `amc.show` value as a list of [showStates] (parseShow in site/visibility.js): comma list, `all` = all three,
-/// anything else ignored.
+/// Choices saved before the states were renamed, 2026-12-23 (OLD_SAVED in site/visibility.js).
+const Map<String, String> _oldSaved = {
+  'qualified': 'prod',
+  'testing': 'dev',
+  'notyet': 'backlog',
+  'qualified,testing,notyet': 'all',
+};
+
+/// An `amc.show` value as a list of [showStates] (parseShow in site/visibility.js): one state, or `all` = all three;
+/// anything else is empty.
 List<String> parseShow(String? v) {
-  final out = <String>[];
-  for (final raw in (v ?? '').toLowerCase().split(',')) {
-    final t = raw.trim();
-    if (t == 'all') {
-      out
-        ..clear()
-        ..addAll(showStates);
-    } else if (showStates.contains(t) && !out.contains(t)) {
-      out.add(t);
-    }
-  }
-  return out;
+  final t = (v ?? '').toLowerCase().trim();
+  if (t == 'all') return [...showStates];
+  return showStates.contains(t) ? [t] : [];
 }
 
 /// The states a player sees now: the saved developer choice ([saved], else `amc.show` in storage) or the player default
@@ -49,7 +48,7 @@ Set<String> shownStates({String? saved}) {
       stored = null; // storage blocked: the player rule
     }
   }
-  final list = parseShow(stored);
+  final list = parseShow(_oldSaved[stored] ?? stored);
   if (list.isNotEmpty) return list.toSet();
   return (playerShowDefault == 'everything' ? showStates : parseShow(playerShowDefault)).toSet();
 }
@@ -79,13 +78,13 @@ class CatalogGame {
 
   bool get isCraft => kind == 'craft';
 
-  /// The catalog `state` (`qualified`, `testing` or `not_yet`, scripts/make_catalog.py). Null = not known: an older
+  /// The catalog `state` (`prod`, `dev` or `backlog`, scripts/make_catalog.py). Null = not known: an older
   /// catalog, or a game of this build's own list (used when catalog.json cannot be read).
   final String? state;
 
-  /// The state as a token of [showStates] (stateKey in site/visibility.js: an unknown value is `notyet`). Null when
+  /// The state as a token of [showStates] (stateKey in site/visibility.js: an unknown value is `backlog`). Null when
   /// [state] is not known.
-  String? get showState => state == null ? null : (state == 'qualified' || state == 'testing' ? state : 'notyet');
+  String? get showState => state == null ? null : (state == 'prod' || state == 'dev' ? state : 'backlog');
 
   /// Shown under [shown] (from [shownStates]). A game with no known state is shown, so the menu never goes empty
   /// because a field is missing (the homepage lists only catalog games, which always carry it).
@@ -160,7 +159,7 @@ class WebCatalog {
 
   /// Craft games first, the ones made for [year] before the others (nearest year band first), then the Mind games.
   /// A Craft game with nothing to play in [year] is left out (B-13), and so is a game the homepage rule hides ([show],
-  /// default [shownStates]: qualified only, unless `amc.show` picks more), except the one on screen ([keepSlug],
+  /// default [shownStates]: prod only, unless `amc.show` picks another view), except the one on screen ([keepSlug],
   /// [keepGameId]), which always stays.
   List<CatalogGame> sorted(int? year, {String? keepSlug, String? keepGameId, Set<String>? show}) {
     final shown = show ?? shownStates();

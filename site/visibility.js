@@ -1,39 +1,37 @@
-/* Which games a visitor sees (owner, 2026-12-19: "hide non qualified games for players").
-   Players (no flag) see ONLY games whose catalog state is `qualified`. A developer picks more with the hidden address flag
-   `?show=<list>` (comma list of `qualified`, `testing`, `notyet`, or `all`; `?show=reset` clears it), remembered in
-   localStorage `amc.show`. PLAYER_DEFAULT is the one place to change the player rule. Plain script: window.AMCShow, and
-   module.exports for the node test (site/visibility.test.js). Used by index.html and trail.html. */
+/* Which games a visitor sees (owner, 2026-12-19: players see finished games only; states renamed 2026-12-23).
+   Players (no flag) see ONLY games whose catalog state is `prod`. A developer picks another view with the hidden address
+   flag `?show=prod`, `?show=dev`, `?show=backlog` or `?show=all` (one value, no lists); `?show=reset` clears it. The choice
+   is remembered in localStorage `amc.show`. PLAYER_DEFAULT is the one place to change the player rule. Plain script:
+   window.AMCShow, and module.exports for the node test (site/visibility.test.js). Used by index.html and trail.html. */
 (function (root) {
   'use strict';
-  var PLAYER_DEFAULT = 'qualified';   /* a list such as 'qualified', or 'everything' for every game. The game pages mirror it:
-                                          playerShowDefault in overlay/common/lib/web_product/web_catalog.dart (change both) */
+  var PLAYER_DEFAULT = 'prod';   /* a state, or 'everything' for every game. The game pages mirror it:
+                                    playerShowDefault in overlay/common/lib/web_product/web_catalog.dart (change both) */
   var SHOW_KEY = 'amc.show';
-  var SHOW_STATES = ['qualified', 'testing', 'notyet'];
-  var CHIPS = { testing: 'Under testing', notyet: 'Not yet qualified' };
+  var SHOW_STATES = ['prod', 'dev', 'backlog'];
+  var CHIPS = { dev: 'Dev', backlog: 'Backlog' };
+  /* Choices saved before the rename (2026-12-23). Other old lists are dropped: back to the player default. */
+  var OLD_SAVED = { qualified: 'prod', testing: 'dev', notyet: 'backlog', 'qualified,testing,notyet': 'all' };
   function parseShow(v) {
-    var out = [];
-    String(v || '').toLowerCase().split(',').forEach(function (t) {
-      t = t.trim();
-      if (t === 'all') { out = SHOW_STATES.slice(); return; }
-      if (SHOW_STATES.indexOf(t) >= 0 && out.indexOf(t) < 0) out.push(t);
-    });
-    return out;
+    var t = String(v || '').toLowerCase().trim();
+    return t === 'all' ? SHOW_STATES.slice() : SHOW_STATES.indexOf(t) >= 0 ? [t] : [];
   }
+  function savedShow(v) { return Object.prototype.hasOwnProperty.call(OLD_SAVED, v) ? OLD_SAVED[v] : v; }
   /* io: { href, get(key), set(key, v), del(key), drop() }  Reads the address flag once, updates the saved choice,
      asks drop() to take `show` out of the address. Returns the active flag list or []. */
   function init(io) {
     var raw = null, hadParam = false;
     try { var u = new URL(io.href); if (u.searchParams.has('show')) { hadParam = true; raw = u.searchParams.get('show'); } } catch (e) { /* old browser */ }
-    var list = [];
-    try { list = parseShow(io.get(SHOW_KEY)); } catch (e) { /* storage blocked */ }
+    var saved = null, list = [];
+    try { saved = io.get(SHOW_KEY); list = parseShow(savedShow(saved)); } catch (e) { /* storage blocked */ }
     if (hadParam) {
-      var token = String(raw || '').toLowerCase().trim();
       var parsed = parseShow(raw);
-      if (token === 'reset') list = [];
+      if (String(raw || '').toLowerCase().trim() === 'reset') list = [];
       else if (parsed.length) list = parsed;
-      try { if (!list.length) io.del(SHOW_KEY); else io.set(SHOW_KEY, list.join(',')); } catch (e) { /* lasts for this view only */ }
       try { io.drop(); } catch (e) { /* keep the address */ }
     }
+    var token = list.length > 1 ? 'all' : list[0] || null;
+    try { if (token !== saved) { if (token) io.set(SHOW_KEY, token); else io.del(SHOW_KEY); } } catch (e) { /* lasts for this view only */ }
     return list;
   }
   function browserIo() {
@@ -48,7 +46,7 @@
       }
     };
   }
-  function stateKey(g) { return g && g.state === 'qualified' ? 'qualified' : g && g.state === 'testing' ? 'testing' : 'notyet'; }
+  function stateKey(g) { return g && (g.state === 'prod' || g.state === 'dev') ? g.state : 'backlog'; }
   function wanted(list) { return list.length ? list : (PLAYER_DEFAULT === 'everything' ? null : parseShow(PLAYER_DEFAULT)); }
   function visible(g, list) { var w = wanted(list); return !w || w.indexOf(stateKey(g)) >= 0; }
   function chip(g, list) { var k = stateKey(g); return list.length && CHIPS[k] ? CHIPS[k] : ''; }

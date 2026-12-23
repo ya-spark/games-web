@@ -173,20 +173,20 @@ class GameMenuButton extends StatelessWidget {
     return PopupMenuButton<Object>(
       key: const Key('web.bar.game'),
       tooltip: 'Switch game',
-      onSelected: (v) {
-        if (v is CatalogGame) onPick(v);
-        if (v == 'learn') onLearn?.call();
-      },
+      // Each item acts in its own onTap, never in onSelected: on a phone this button sits in the menu drawer, which slides
+      // away while the list is open, and a PopupMenuButton that is gone drops onSelected (no game opened, 23 Dec 2026).
       itemBuilder: (_) => [
         if (onLearn != null)
           PopupMenuItem<Object>(
             value: 'learn',
+            onTap: onLearn,
             child: ListTile(leading: webGameIcon('quick_quiz'), title: const Text('Learn'), dense: true),
           ),
         for (var i = 0; i < games.length; i++) ...[
           if (i == firstMind) const PopupMenuDivider(),
           PopupMenuItem<Object>(
             value: games[i],
+            onTap: () => onPick(games[i]),
             enabled: !(games[i].slug == currentSlug && games[i].gameId == currentGameId),
             child: ListTile(
               dense: true,

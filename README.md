@@ -146,12 +146,12 @@ game that is behind (it compares each game's `build-info.json` on the site with 
 
 ## Hidden qualification switch (developers only, 2026-12-18)
 
-`catalog.json` gives every game a `state` (`not_yet`, `testing`, `qualified`), read by `make_catalog.py` from
-`game-factory/registry/qualification.yaml` (the pinned factory checkout; `--qualification` overrides; a game with no factory match is `not_yet`
+`catalog.json` gives every game a `state` (`backlog`, `dev`, `prod`), read by `make_catalog.py` from
+`game-factory/registry/qualification.yaml` (the pinned factory checkout; `--qualification` overrides; a game with no factory match is `backlog`
 and listed on stderr). The list pages (`site/index.html`, `site/trail.html`, through `site/visibility.js`) apply
-`?show=qualified|testing|notyet`, comma lists, `all` or `reset`; the choice is kept in localStorage `amc.show`. Players have no
-control and no wording for it; with no flag the pages list only `qualified` games (owner, 2026-12-19; `PLAYER_DEFAULT` in
-`site/visibility.js` is the one place to change that). With a flag active, a game that is not qualified carries a chip.
+`?show=prod`, `dev`, `backlog`, `all` or `reset` (one value, nothing else; owner, 2026-12-23); the choice is kept in localStorage `amc.show`. Players have no
+control and no wording for it; with no flag the pages list only `prod` games (owner, 2026-12-19; `PLAYER_DEFAULT` in
+`site/visibility.js` is the one place to change that). With a flag active, a game that is not in prod carries a chip ("Dev" or "Backlog").
 The game pages follow the same rule (owner, 2026-12-21): the Games menu and the next-game pick list only the games the saved
 `amc.show` (or the player default) shows, always keeping the game on screen (`overlay/common/lib/web_product/web_catalog.dart`;
 its `playerShowDefault` mirrors `PLAYER_DEFAULT`, change both together). They never read `?show=` themselves. A game with no
