@@ -48,6 +48,11 @@ No names or other personal details. `/report.html` (`site/report.html`, `site/re
   variant because the loading page is always `#101820`), the sliding bar and "Getting ready...". The removal script and the
   page `<title>` (the game name) are kept. A page with no `#loading` block gets one (warning). The app checkout is not changed.
 
+- Icon (browser tab, home screen, bookmarks): always the Active Mind Craft logo, on every page (owner, 23 Dec 2026). Files:
+  `site/favicon.ico` and `site/art/icon/` (made from `site/art/brand/logo-mark-light.svg`). `build_game.sh` runs
+  `scripts/site_icon.py`, which replaces the app's own icons in the built copy. A new page in `site/` needs the same three
+  icon links as `site/index.html`.
+
 ## Running it on your laptop
 
 Needs Flutter (the version in game-factory's `.flutter-version`), Python 3, and the app checkouts. Inside the

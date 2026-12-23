@@ -113,6 +113,8 @@ python3 "$ROOT/scripts/loading_logo.py" "$TMP/app/build/web/index.html" "$ROOT/s
 # Names: the app's own page title, social tags and manifest carry the store app's name (W8: the web shows games only).
 # The server sets the real per-game title at serve time; here the build gets the brand, so no build shows an app name.
 python3 "$ROOT/scripts/web_names.py" "$TMP/app/build/web" || echo "WARNING: could not neutralise the app name in $SLUG"
+# Icon: the Active Mind Craft logo in the browser tab and on the home screen, never the app's own icon.
+python3 "$ROOT/scripts/site_icon.py" "$TMP/app/build/web" "$ROOT/site" || echo "WARNING: could not set the site icon in $SLUG"
 # build-info.json: which commits this build came from (served at <base>/build-info.json).
 CONTENT_SHA="$(git -C "${GAME_CONTENT_DIR:-$ROOT/../game-content}" log -1 --format=%H -- packs skills.yaml topics.yaml skill_names.yaml catalogue.yaml catalogue.json 2>/dev/null || echo unknown)"
 printf '{"slug":"%s","app":"%s","appCommit":"%s","gamesCommit":"%s","gamesWebCommit":"%s","contentCommit":"%s","builtAt":"%s"}\n' \
