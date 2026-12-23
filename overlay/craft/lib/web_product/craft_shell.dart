@@ -121,13 +121,16 @@ enum _Screen { playing, needYear, allDone, ended, empty, unsupported, topicPage,
 /// A topic's lesson on screen over the quiz area: [first] is the automatic first visit (Skip and finishing are
 /// remembered); otherwise it was opened with the bar's Lesson button and closing it changes nothing.
 class _LessonView {
-  const _LessonView(this.lesson, this.topic, {required this.first, this.fromTopic = false});
+  const _LessonView(this.lesson, this.topic, {required this.first, this.fromTopic = false, this.fromGame = false});
   final Lesson lesson;
   final TopicRef topic;
   final bool first;
 
   /// Opened from the topic page: finishing is remembered and starts the questions.
   final bool fromTopic;
+
+  /// Opened from the strip above a game before its first answer: closing it goes back to that game, not to Learn.
+  final bool fromGame;
 }
 
 /// A game that has no questions for the chosen topic, and the games that do (proposed instead; never the Quick quiz).
@@ -504,6 +507,8 @@ class _CraftShellState extends State<CraftShell> {
         for (final e in await repo.builtIn.listPacks()) {
           if (e.subject == t.subject && e.year == t.year && e.topic == t.id && !e.isExtra && e.lesson != null) {
             found = await repo.lessonFor(e.id);
+            // The index lists a lesson but it could not be read (a dropped connection): not cached, so it is tried again.
+            if (found == null) return null;
             break;
           }
         }
@@ -516,9 +521,13 @@ class _CraftShellState extends State<CraftShell> {
 
   /// Shows the lesson of [t] over the quiz area. [thenQuiz]: opened by a `#/lesson/...` link, so the quiz of the topic
   /// starts underneath it.
-  Future<void> _openLesson(TopicRef t, {required bool first, bool thenQuiz = false, bool fromTopic = false}) async {
+  Future<void> _openLesson(TopicRef t, {required bool first, bool thenQuiz = false, bool fromTopic = false, bool fromGame = false}) async {
     final lesson = await _lessonFor(t);
     if (!mounted) return;
+    if (fromGame) {
+      if (lesson != null) setState(() => _lessonView = _LessonView(lesson, t, first: false, fromGame: true));
+      return;
+    }
     if (lesson == null) {
       _begin(_quiz, topic: t, lessonChecked: true);
       return;
@@ -533,6 +542,15 @@ class _CraftShellState extends State<CraftShell> {
   /// Closes the lesson. First visit: remember Skip or finishing, then start the questions. Opened by the Lesson button:
   /// nothing is saved and the quiz is as it was.
   void _closeLesson(_LessonView v, {required bool finished}) {
+    if (v.fromGame) {
+      // Read to the end counts as read; going back early leaves it as it was, so Learn still offers it first.
+      if (finished) {
+        widget.state.lessons.putIfAbsent(v.topic.key, LessonMark.new).seen = v.lesson.version;
+        saveWebState(widget.state);
+      }
+      setState(() => _lessonView = null);
+      return;
+    }
     if (v.fromTopic) {
       // Opened from the topic page: reading to the end is remembered (it clears the "Lesson updated" dot) and the
       // questions start; Skip starts them too.
@@ -1007,6 +1025,7 @@ class _CraftShellState extends State<CraftShell> {
           const SizedBox(width: 8),
           Text(rec.complete ? 'Passed' : '${rec.rightInWindow} of ${rec.recent.length} right',
               key: const Key('web.auto.window'), style: const TextStyle(fontSize: 12.5)),
+          if (_stripLesson(r)) ...[const SizedBox(width: 8), _lessonButton(r)],
         ],
       ),
     );
@@ -1047,7 +1066,30 @@ class _CraftShellState extends State<CraftShell> {
     return [for (final id in ids) all.firstWhere((g) => g.id == id)];
   }
 
-  /// The strip above a freshly picked topic, until its first answer: the three difficulty marks (green when done)
+  /// The strip offers the topic's lesson: all through the questions in Learn (reading it keeps the question), and in a
+  /// game until the first answer (going back starts the game's screen afresh).
+  bool _stripLesson(_Round r) =>
+      r.flow == PlayFlow.practice &&
+      r.topic != null &&
+      _lessons[r.topic!.key] != null &&
+      (r.game.id == quickQuizGame.id || r.answers == 0);
+
+  Widget _lessonButton(_Round r) => FilledButton.icon(
+        key: const Key('web.strip.lesson'),
+        style: FilledButton.styleFrom(
+          backgroundColor: BarColors.learn,
+          foregroundColor: Colors.white,
+          minimumSize: const Size(0, 30),
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          visualDensity: VisualDensity.compact,
+          textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+        ),
+        onPressed: () => _openLesson(r.topic!, first: false, fromGame: r.game.id != quickQuizGame.id),
+        icon: const Icon(Icons.auto_stories_outlined, size: 16),
+        label: const Text('Lesson'),
+      );
+
+  /// The strip above a freshly picked topic, until its first answer (in Learn it stays when the topic has a lesson): the three difficulty marks (green when done)
   /// and a dropdown of the other games that also play this topic, each with its icon (owner, 2026-12-21: a dropdown of
   /// the applicable games, not a row of buttons); a pick switches game on the same topic. The list follows the homepage
   /// rule through [_otherGames].
@@ -1064,6 +1106,7 @@ class _CraftShellState extends State<CraftShell> {
       child: Row(
         children: [
           DifficultyMarks(key: const Key('web.topicStrip.marks'), marks: marks, struggling: _struggleOf(t.key), covered: _coveredOf(t.key), active: r.step?.difficulty),
+          if (_stripLesson(r)) ...[const SizedBox(width: 10), _lessonButton(r)],
           if (others.isNotEmpty) ...[
             const SizedBox(width: 10),
             Flexible(
@@ -1098,7 +1141,6 @@ class _CraftShellState extends State<CraftShell> {
               ),
             ),
           ],
-          const Spacer(),
         ],
       ),
     );
@@ -1111,8 +1153,9 @@ class _CraftShellState extends State<CraftShell> {
     if (year == null) return;
     if (widget.lessonFor == null && widget.services.learning == null) return;
     for (final t in _topicsOf(year)) {
-      await _lessonFor(t);
+      final l = await _lessonFor(t);
       if (!mounted) return;
+      if (l != null && t.key == _current?.key) setState(() {}); // the Lesson button of the topic on screen, at once
     }
     if (mounted) setState(() {});
   }
@@ -1642,7 +1685,7 @@ class _CraftShellState extends State<CraftShell> {
         return Stack(children: [
         Column(
           children: [
-            if (_auto) _autoBar(r) else if (r.topic != null && r.answers == 0) _topicStrip(r),
+            if (_auto) _autoBar(r) else if (r.topic != null && (r.answers == 0 || _stripLesson(r))) _topicStrip(r),
             Expanded(
               child: KeyedSubtree(
                 key: ValueKey('round.${r.epoch}'),
@@ -1913,14 +1956,15 @@ class _CraftShellState extends State<CraftShell> {
     if (v == null) return body;
     return Stack(
       children: [
-        body,
+        // A game is not kept running under its lesson; it opens again on its first screen.
+        v.fromGame ? const SizedBox.expand() : body,
         Positioned.fill(
           child: Material(
             color: Theme.of(context).scaffoldBackgroundColor,
             child: LessonScreen(
               key: ValueKey('lesson.${v.topic.key}.${v.first}'),
               lesson: v.lesson,
-              skipLabel: v.first || v.fromTopic ? 'Skip to questions' : 'Back to questions',
+              skipLabel: v.fromGame ? 'Back to the game' : (v.first || v.fromTopic ? 'Skip to questions' : 'Back to questions'),
               onSkip: () => _closeLesson(v, finished: false),
               onTry: (_) => _closeLesson(v, finished: true),
               onSection: (i) {
