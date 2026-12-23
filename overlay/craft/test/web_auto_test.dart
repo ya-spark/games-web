@@ -231,11 +231,10 @@ void main() {
   });
 
   testWidgets('the difficulty selector sits in the bar (and the phone menu); a hard-set difficulty stays fixed on a chosen topic', (tester) async {
-    await _pump(tester, _pool(), WebState(), size: const Size(1280, 720));
+    await _pump(tester, _pool(), WebState(), size: const Size(2400, 1000));
+    // Very wide: the test font is about twice as wide as the real one, and a full bar puts it in the More menu.
     expect(find.byKey(const Key('web.bar.difficulty')), findsOneWidget);
     expect(find.text('Difficulty: Auto'), findsOneWidget);
-    // The test font is about twice as wide as the real one, so here the bar has to be scrolled to reach it.
-    await tester.ensureVisible(find.byKey(const Key('web.bar.difficulty')));
     await tester.tap(find.byKey(const Key('web.bar.difficulty')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('web.difficulty.auto')), findsOneWidget);

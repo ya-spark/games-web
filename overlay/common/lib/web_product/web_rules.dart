@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'web_bar.dart';
+import 'web_bar_overflow.dart';
 import 'web_fullscreen.dart';
 import 'web_platform.dart';
 import 'web_progress_view.dart' show readBest;
@@ -208,11 +209,11 @@ class _RulesGateState extends State<RulesGate> {
             label: 'All games',
           ),
           Expanded(
-            child: SingleChildScrollView(
+            // Buttons that do not fit go into the bar's More menu (owner, 23 Dec 2026).
+            child: BarOverflow(
               key: const Key('web.bar.actions'),
-              scrollDirection: Axis.horizontal,
               // Rules sits right after the Game menu, the first action (owner, 23 Dec 2026).
-              child: Row(children: [
+              items: [
                 ...widget.actions.take(1),
                 if (has)
                   BarButton(
@@ -224,7 +225,7 @@ class _RulesGateState extends State<RulesGate> {
                     label: 'Rules',
                   ),
                 ...widget.actions.skip(1),
-              ]),
+              ].map(barItem).toList(),
             ),
           ),
           const WebFullscreenButton(),

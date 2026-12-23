@@ -47,6 +47,22 @@ english:
     zeta: Zeta topic
 ''';
 
+/// Opens the bar's More menu when there is one.
+Future<void> _openMore(WidgetTester tester) async {
+  final more = find.byKey(const Key('web.bar.more'));
+  if (more.evaluate().isEmpty) return;
+  await tester.tap(more);
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 400));
+}
+
+/// Taps a top bar button, inside the More menu when it does not fit the bar (the test font is about twice as wide as the
+/// real one, so the bar is often full here).
+Future<void> _tapBar(WidgetTester tester, String key) async {
+  if (find.byKey(Key(key)).evaluate().isEmpty) await _openMore(tester);
+  await tester.tap(find.byKey(Key(key)));
+}
+
 class _Harness extends StatefulWidget {
   const _Harness({required this.services, required this.state, this.year, this.launch = WebLinkLaunch.none, this.extra = const [], this.lessonFor});
   final Future<Lesson?> Function(TopicRef)? lessonFor;
@@ -165,6 +181,7 @@ void main() {
       await _pump(tester, state, year: 3, lessonFor: _alphaLesson);
       expect(find.byKey(const Key('lesson.screen')), findsNothing);
       expect(find.byKey(const Key('quiz.screen')), findsOneWidget);
+      await _openMore(tester);
       expect(find.byKey(const Key('web.bar.lesson')), findsOneWidget);
     });
 
@@ -173,8 +190,7 @@ void main() {
       await _pump(tester, state, year: 3, lessonFor: _alphaLesson);
       expect(find.byKey(const Key('lesson.screen')), findsNothing);
       final prompt = tester.widget<Text>(find.byKey(const Key('quiz.prompt'))).data;
-      await tester.ensureVisible(find.byKey(const Key('web.bar.lesson')));
-      await tester.tap(find.byKey(const Key('web.bar.lesson')));
+      await _tapBar(tester, 'web.bar.lesson');
       await _settle(tester);
       expect(find.byKey(const Key('lesson.screen')), findsOneWidget);
       expect(find.text('Back to questions'), findsOneWidget);
@@ -290,10 +306,12 @@ void main() {
       final state = WebState()..lessons['maths/3/alpha'] = LessonMark(seen: 1);
       await _pump(tester, state, year: 3, lessonFor: _alphaLesson);
       await _settle(tester);
+      await _openMore(tester);
       expect(find.descendant(of: find.byKey(const Key('web.bar.lesson')), matching: find.byType(Badge)), findsOneWidget);
       final fresh = WebState()..lessons['maths/3/alpha'] = LessonMark(seen: 2);
       await _pump(tester, fresh, year: 3, lessonFor: _alphaLesson);
       await _settle(tester);
+      await _openMore(tester);
       expect(find.descendant(of: find.byKey(const Key('web.bar.lesson')), matching: find.byType(Badge)), findsNothing);
     });
 
@@ -301,8 +319,7 @@ void main() {
       final state = WebState()..lessons['maths/3/alpha'] = LessonMark(seen: 2);
       await _pump(tester, state, year: 3, lessonFor: _alphaLesson);
       await _settle(tester);
-      await tester.ensureVisible(find.byKey(const Key('web.bar.topic')));
-      await tester.tap(find.byKey(const Key('web.bar.topic')));
+      await _tapBar(tester, 'web.bar.topic');
       await _settle(tester);
       expect(find.byKey(const Key('web.lesson.alpha')), findsOneWidget);
       expect(find.byKey(const Key('web.lesson.beta')), findsNothing);
@@ -416,9 +433,7 @@ void main() {
   testWidgets('I know this is a plain tick: skipped at once, no questions, never known', (tester) async {
     final state = WebState();
     await _pump(tester, state, year: 3);
-    await tester.ensureVisible(find.byKey(const Key('web.bar.known'))); // the bar scrolls sideways when it is full
-    await tester.pump();
-    await tester.tap(find.byKey(const Key('web.bar.known')));
+    await _tapBar(tester, 'web.bar.known');
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('web.prove.intro')), findsNothing);
     expect(state.statusOf('maths/3/alpha'), TopicStatus.skipped);

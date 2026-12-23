@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:game_core/engine/engine.dart' show Difficulty, DifficultyMode, PlayFlow;
 
 import '../ui/kit/ds_art.dart';
+import 'web_bar_overflow.dart';
 import 'web_catalog.dart';
 import 'web_shell_layout.dart' show webCompact;
 import 'web_platform.dart';
@@ -69,7 +70,33 @@ class BarButton extends StatelessWidget {
   final VoidCallback? onPressed;
 
   @override
-  Widget build(BuildContext context) => Padding(
+  Widget build(BuildContext context) {
+    final menu = BarMenuScope.maybeOf(context);
+    return menu == null ? _button() : _menuRow(menu);
+  }
+
+  /// The same button as a row of the bar's More menu: always with its label.
+  Widget _menuRow(BarMenuScope menu) {
+    final press = onPressed;
+    final mark = leading ?? CircleAvatar(radius: 14, backgroundColor: color, child: Icon(icon, size: 16, color: Colors.white));
+    return MenuItemButton(
+      // Closed by hand after the press: closing first would drop the context the dialog opens from.
+      closeOnActivate: false,
+      onPressed: press == null
+          ? null
+          : () {
+              press();
+              menu.close();
+            },
+      leadingIcon: dot ? Badge(smallSize: 9, child: mark) : mark,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 280),
+        child: Text(label, overflow: TextOverflow.ellipsis),
+      ),
+    );
+  }
+
+  Widget _button() => Padding(
         padding: const EdgeInsets.symmetric(horizontal: 3),
         child: iconOnly
             ? Tooltip(
@@ -833,3 +860,19 @@ class FlowButton extends StatelessWidget {
         },
       );
 }
+
+/// How long an activity name stays readable when the bar is crowded.
+const double kBarActivityMin = 160;
+
+/// Which bar buttons stay when the window is too narrow for all: Game, Activity, Year, Practice, Rules, Lesson, Difficulty,
+/// then the others. The rest go into the More menu.
+BarItem barItem(Widget w) => switch (w) {
+      CatalogGameMenu() || GameMenuButton() => BarItem(child: w, rank: 0),
+      TopicButton() => BarItem(child: w, rank: 1, minWidth: kBarActivityMin),
+      YearButton() => BarItem(child: w, rank: 2),
+      FlowButton() => BarItem(child: w, rank: 3),
+      BarButton(key: const Key('web.rules.button')) => BarItem(child: w, rank: 4),
+      BarButton(key: const Key('web.bar.lesson'), :final dot) => BarItem(child: w, rank: 5, dot: dot),
+      DifficultyButton() => BarItem(child: w, rank: 6),
+      _ => BarItem(child: w, rank: 7),
+    };
