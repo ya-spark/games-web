@@ -165,7 +165,7 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
   function enc(x) { return encodeURIComponent(String(x)); }
   var showList = [];
   try { showList = window.AMCShow.init(window.AMCShow.browserIo()); } catch (e) { showList = []; }
-  function showGame(g) { try { return window.AMCShow.visible(g, showList); } catch (e) { return g.state === 'qualified'; } }
+  function showGame(g) { try { return window.AMCShow.visible(g, showList); } catch (e) { return g.state === 'prod'; } }
   function drawGames() {
     var ul = $('gl'), y = st.year;
     while (ul.firstChild) ul.removeChild(ul.firstChild);

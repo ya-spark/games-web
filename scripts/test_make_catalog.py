@@ -46,15 +46,15 @@ QUAL = """games:
   memory_match:
     title: "Memory match"
     types:
-      pairs: {set: CS1, state: testing, since: 2026-12-18, evidence: "x"}
+      pairs: {set: CS1, state: dev, since: 2026-12-18, evidence: "x"}
   shooter:
     title: "Shooter"
     types:
-      multiple_choice: {set: CS2, state: qualified, since: 2026-12-18, evidence: "x"}
-      category: {set: CS2, state: testing, since: 2026-12-18, evidence: "x"}
+      multiple_choice: {set: CS2, state: prod, since: 2026-12-18, evidence: "x"}
+      category: {set: CS2, state: dev, since: 2026-12-18, evidence: "x"}
   sudoku:
     types:
-      none: {set: none, state: qualified, since: 2026-12-18, evidence: "x"}
+      none: {set: none, state: prod, since: 2026-12-18, evidence: "x"}
 """
 
 
@@ -86,8 +86,8 @@ def main():
         assert routes["games"]["sudoku"]["route"] == "/game/sudoku"
         assert routes["legacy"] == {"ember": "p1", "scout": "y0", "ranger": "y7"}
         st = {g["slug"]: g["state"] for g in cat["games"]}
-        assert st["memory-match"] == "testing" and st["shooter"] == "testing" and st["sudoku"] == "qualified", st
-        assert st["block-puzzle"] == "not_yet", st  # no factory entry: not_yet, and listed on stderr
+        assert st["memory-match"] == "dev" and st["shooter"] == "dev" and st["sudoku"] == "prod", st
+        assert st["block-puzzle"] == "backlog", st  # no factory entry: backlog, and listed on stderr
         assert "block_puzzle" in r.stderr, r.stderr
         assert cat["games"][0]["link"].startswith("/")
         text = json.dumps(cat) + json.dumps({k: v for k, v in routes.items() if k != "legacy"})
@@ -95,7 +95,7 @@ def main():
             assert w not in text, w
         sm = (root / "out/sitemap.xml").read_text()
         assert "/learn/" in sm and "scout" not in sm
-        assert "/sudoku/" in sm and "/memory-match/" not in sm and "/shooter/" not in sm and "/block-puzzle/" not in sm, sm  # qualified only
+        assert "/sudoku/" in sm and "/memory-match/" not in sm and "/shooter/" not in sm and "/block-puzzle/" not in sm, sm  # prod only
         assert "memory-match" in routes["games"]  # a hidden game still has its route
         assert "<loc>https://activemindcraft.com/</loc>" not in sm and "/go/" not in sm, sm  # placeholder root and games list: not listed
         rb = (root / "out/robots.txt").read_text()

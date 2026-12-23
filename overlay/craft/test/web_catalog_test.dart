@@ -36,17 +36,17 @@ void main() {
   group('homepage visibility rule', visibilityTests);
 }
 
-// Owner, 2026-12-21: the game page lists only the games the homepage rule shows (site/visibility.js): qualified for
+// Owner, 2026-12-21: the game page lists only the games the homepage rule shows (site/visibility.js): prod for
 // players, or the states the saved `amc.show` picks; the game on screen stays; a game with no state is shown.
 void visibilityTests() {
   final catalog = WebCatalog.fromJson({
     'games': [
-      {'slug': 'g', 'gameId': 'q', 'title': 'Q', 'from': 'S', 'kind': 'craft', 'state': 'qualified'},
-      {'slug': 'g', 'gameId': 't', 'title': 'T', 'from': 'S', 'kind': 'craft', 'state': 'testing'},
-      {'slug': 'g', 'gameId': 'n', 'title': 'N', 'from': 'S', 'kind': 'craft', 'state': 'not_yet'},
+      {'slug': 'g', 'gameId': 'q', 'title': 'Q', 'from': 'S', 'kind': 'craft', 'state': 'prod'},
+      {'slug': 'g', 'gameId': 't', 'title': 'T', 'from': 'S', 'kind': 'craft', 'state': 'dev'},
+      {'slug': 'g', 'gameId': 'n', 'title': 'N', 'from': 'S', 'kind': 'craft', 'state': 'backlog'},
       {'slug': 'g', 'gameId': 'none', 'title': 'None', 'from': 'S', 'kind': 'craft'},
-      {'slug': 'm', 'gameId': 'mq', 'title': 'MQ', 'from': 'E', 'kind': 'mind', 'state': 'qualified'},
-      {'slug': 'm', 'gameId': 'mt', 'title': 'MT', 'from': 'E', 'kind': 'mind', 'state': 'testing'},
+      {'slug': 'm', 'gameId': 'mq', 'title': 'MQ', 'from': 'E', 'kind': 'mind', 'state': 'prod'},
+      {'slug': 'm', 'gameId': 'mt', 'title': 'MT', 'from': 'E', 'kind': 'mind', 'state': 'dev'},
       {'slug': 'm', 'gameId': 'mx', 'title': 'MX', 'from': 'E', 'kind': 'mind', 'state': 'odd'},
     ],
   });
@@ -59,34 +59,41 @@ void visibilityTests() {
   tearDown(() => memoryStorage.remove(showStorageKey));
 
   test('the player default mirrors site/visibility.js', () {
-    expect(playerShowDefault, 'qualified');
+    expect(playerShowDefault, 'prod');
     expect(showStorageKey, 'amc.show');
   });
 
-  test('parseShow reads a comma list like the homepage', () {
-    expect(parseShow('qualified,testing'), ['qualified', 'testing']);
-    expect(parseShow(' Testing , testing,bogus'), ['testing']);
+  test('parseShow reads one state or all, like the homepage', () {
+    expect(parseShow(' Dev '), ['dev']);
+    expect(parseShow('prod,dev'), isEmpty);
+    expect(parseShow('testing'), isEmpty);
     expect(parseShow('all'), showStates);
     expect(parseShow('reset'), isEmpty);
     expect(parseShow(null), isEmpty);
   });
 
-  test('players see only qualified games (and games with no state)', () {
+  test('players see only prod games (and games with no state)', () {
     expect(ids(), ['q', 'none', 'mq']);
     expect(ids(saved: 'nonsense'), ['q', 'none', 'mq']);
   });
 
-  test('amc.show=testing shows the testing games', () {
-    expect(ids(saved: 'testing'), ['t', 'none', 'mt']);
-    expect(ids(saved: 'qualified,testing'), ['q', 't', 'none', 'mq', 'mt']);
+  test('amc.show=dev shows the dev games', () {
+    expect(ids(saved: 'dev'), ['t', 'none', 'mt']);
   });
 
-  test('amc.show=notyet shows not_yet and unknown states', () {
-    expect(ids(saved: 'notyet'), ['n', 'none', 'mx']);
+  test('amc.show=backlog shows backlog and unknown states', () {
+    expect(ids(saved: 'backlog'), ['n', 'none', 'mx']);
   });
 
   test('amc.show=all shows every game', () {
     expect(ids(saved: 'all'), ['q', 't', 'n', 'none', 'mq', 'mt', 'mx']);
+  });
+
+  test('a choice saved under the old names still works; an old partial list is the player default', () {
+    expect(ids(saved: 'testing'), ids(saved: 'dev'));
+    expect(ids(saved: 'notyet'), ids(saved: 'backlog'));
+    expect(ids(saved: 'qualified,testing,notyet'), ids(saved: 'all'));
+    expect(ids(saved: 'qualified,testing'), ids());
   });
 
   test('the game on screen stays listed', () {
@@ -110,8 +117,8 @@ void visibilityTests() {
     expect(hiddenByCatalog(catalog, 'none'), isFalse);
     expect(hiddenByCatalog(catalog, 'missing'), isFalse);
     expect(hiddenByCatalog(null, 't'), isFalse);
-    expect(hiddenByCatalog(catalog, 't', show: {'testing'}), isFalse);
-    expect(hiddenByCatalog(catalog, 'q', show: {'testing'}), isTrue);
+    expect(hiddenByCatalog(catalog, 't', show: {'dev'}), isFalse);
+    expect(hiddenByCatalog(catalog, 'q', show: {'dev'}), isTrue);
     memoryStorage[showStorageKey] = 'all';
     expect(hiddenByCatalog(catalog, 'n'), isFalse);
   });
@@ -119,13 +126,13 @@ void visibilityTests() {
   test('hiddenByCatalog matches by kind and through renamed ids', () {
     final c = WebCatalog.fromJson({
       'games': [
-        {'slug': 'g', 'gameId': 'bridge_builder', 'title': 'B', 'from': 'S', 'kind': 'craft', 'state': 'testing'},
-        {'slug': 'm', 'gameId': 'mt', 'title': 'MT', 'from': 'E', 'kind': 'mind', 'state': 'testing'},
+        {'slug': 'g', 'gameId': 'bridge_builder', 'title': 'B', 'from': 'S', 'kind': 'craft', 'state': 'dev'},
+        {'slug': 'm', 'gameId': 'mt', 'title': 'MT', 'from': 'E', 'kind': 'mind', 'state': 'dev'},
       ],
     });
-    expect(hiddenByCatalog(c, 'equation_builder', show: {'qualified'}), isTrue);
-    expect(hiddenByCatalog(c, 'bridge_builder', show: {'qualified'}), isTrue);
-    expect(hiddenByCatalog(c, 'mt', show: {'qualified'}, kind: 'craft'), isFalse);
-    expect(hiddenByCatalog(c, 'mt', show: {'qualified'}, kind: 'mind'), isTrue);
+    expect(hiddenByCatalog(c, 'equation_builder', show: {'prod'}), isTrue);
+    expect(hiddenByCatalog(c, 'bridge_builder', show: {'prod'}), isTrue);
+    expect(hiddenByCatalog(c, 'mt', show: {'prod'}, kind: 'craft'), isFalse);
+    expect(hiddenByCatalog(c, 'mt', show: {'prod'}, kind: 'mind'), isTrue);
   });
 }

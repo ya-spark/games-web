@@ -338,7 +338,7 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
     allKnown: function () { return false; }, position: function () { return ''; }
   };
 
-  /* Which games are listed (owner, 2026-12-19): players see only qualified games; a developer-only `?show=` flag picks more.
+  /* Which games are listed (owner, 2026-12-19): players see only prod games; a developer-only `?show=` flag picks more.
      All of it lives in _site/visibility.js (AMCShow); no control, label or mention for players. */
   var Show = window.AMCShow;
   var showList = [];
