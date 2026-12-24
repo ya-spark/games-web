@@ -1,10 +1,10 @@
 // W7: the web layout around every game, built once (RulesGate wraps it; no game draws its own). Under the thin top bar:
-//   wide (1100 px and up): [left panel 240] [game column, 1000 at most] [empty right column 240]   gaps 16
+//   wide (1100 px and up): [left panel 240] [game column, 1000 at most] [right column 240: how to play, or an ad]   gaps 16
 //   narrower: the game column fills the width; a one-line strip of stars and coins above it when the window is tall
 // The game column is the game and nothing else: it gets exactly the remaining height and never scrolls the page. The
 // shared score chip row (game_core GameScoreChip, a separate "Score, Best" strip above the game) is gone (owner,
 // 2026-12-19): the best score and stars sit in the left panel (wide) or in the top bar and menu (phone).
-// The right column stays empty, with no placeholder, until the child-directed ad check (C9) is done (owner, 2026-12).
+// The right column shows how to play during a round and one child-directed ad after it (owner, 24 Dec 2026; web_ads.dart).
 // The web shows no app names and no year or topic names in the panel. On a phone the panel lives in the menu drawer
 // (web_rules.dart); the versions of app, games and site are its last block, so they hide with it.
 import 'dart:math' as math;
@@ -14,6 +14,7 @@ import 'package:flutter/material.dart';
 import 'package:game_core/host/game_host.dart';
 import 'package:game_core/kit/kit.dart' show GameScoreBoard;
 
+import 'web_ads.dart';
 import 'web_build_info.dart';
 import 'web_platform.dart';
 import 'web_progress_view.dart';
@@ -190,8 +191,8 @@ class _WebPanelsLayoutState extends State<WebPanelsLayout> {
                         const SizedBox(width: kWebPanelGap),
                         Expanded(child: game),
                         const SizedBox(width: kWebPanelGap),
-                        // The right column: empty and invisible until the ad check (C9), so the game stays centred.
-                        const SizedBox(key: Key('web.rightColumn'), width: kWebPanelWidth),
+                        // The right column: how to play during a round, one child-directed ad after it (web_ads.dart).
+                        SizedBox(key: const Key('web.rightColumn'), width: kWebPanelWidth, child: WebRightColumn(gameId: widget.gameId)),
                       ],
                     ),
                   ),
@@ -199,11 +200,20 @@ class _WebPanelsLayoutState extends State<WebPanelsLayout> {
               );
             }
             final strip = widget.showStrip && box.maxHeight >= 600;
-            return Column(
-              children: [
-                if (strip) WebProgressStrip(yearTopicKeys: widget.yearTopicKeys),
-                Expanded(child: game),
-              ],
+            return ValueListenableBuilder<bool>(
+              valueListenable: webRoundOver,
+              builder: (context, over, _) => Column(
+                children: [
+                  if (strip) WebProgressStrip(yearTopicKeys: widget.yearTopicKeys),
+                  Expanded(child: game),
+                  // Phones: one ad under the results, well away from the buttons, and only on a tall enough screen.
+                  if (over && widget.gameId != null && box.maxHeight >= 700 && box.maxWidth >= 320 && adReady('results'))
+                    const Padding(
+                      padding: EdgeInsets.only(top: 24),
+                      child: WebAdBox(place: 'results', width: 300, height: 250),
+                    ),
+                ],
+              ),
             );
           },
         ),

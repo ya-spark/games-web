@@ -12,6 +12,7 @@ import 'package:flutter/foundation.dart';
 import 'package:game_core/engine/engine.dart' show NextTopicProposal;
 import 'package:game_core/kit/kit.dart' show RoundFlow;
 
+import 'web_ads.dart';
 import 'web_catalog.dart';
 import 'web_platform.dart';
 import 'web_state_model.dart' show renamedGameIds;
@@ -151,7 +152,11 @@ class WebRoundFlow extends RoundFlow {
   void playAgain() => onAgain?.call();
 
   @override
+  void resultsClosed() => setWebRoundOver(false);
+
+  @override
   String? recordRound({required String gameId, required int stars, int? score}) {
+    setWebRoundOver(true);
     if (!keepsStars) {
       onRoundNotKept?.call();
       return null;

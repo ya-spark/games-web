@@ -87,13 +87,15 @@ serve, `SITE_ONLY=1` or `NO_BUILD=1` to skip the watcher. On start it builds onl
 
 ## The landing page (`site/`) and the games-first flow (W6)
 
-**Under development (owner, 2026-12-21):** the site root `/` is a minimal noindex placeholder, `site/under-development.html`
-(inline CSS, no ads, no analytics, no links to the games), deployed as the root `index.html`. The games list below
-(`site/index.html`) is deployed as `go/index.html` and answered at `/go/` (noindex, canonical `/go/`, `Disallow: /go/` in
-`robots.txt`, left out of `sitemap.xml`; `go` is a reserved address). Every "All games" link (the game bar, My stars, the
-404 and old-address pages) goes to `/go/`. The list page uses root-absolute paths (`/catalog.json`, `/_site/...`,
-`/trail.html`) so it works from `/go/`. To make the list the home page again: deploy `site/index.html` at the root and
-point those links back to `/`.
+**Landing page and readable pages (owner, 24 Dec 2026):** `scripts/site_pages.py` writes `/` (text, lessons and links, no games
+shown, with an "Under development, developers only" banner: set `BANNER` to "" to remove it; it is a notice, not a lock),
+`/lessons/...` (one page per game-content lesson), `/how-to-play/`, `/about/`, `/contact/` and `/privacy/`, and adds them to
+`sitemap.xml`. The games list (`site/index.html`) stays at `/go/` (noindex, `Disallow: /go/`); "All games" links go there.
+
+**Ads:** `site/ads.js` is the only place that decides whether an ad shows. It is switched OFF (`enabled: false`, empty ad unit
+ids). Every ad is tagged child-directed and non-personalised; places are the games list, the right column of a game after a
+round and under the results on a phone; never during a round; none for visitors in Europe. Keep AdSense Auto ads off.
+Test: `node site/ads.test.js`, `python3 scripts/test_site_pages.py`.
 
 `site/index.html` is plain HTML and JavaScript (no Flutter) and shows the games only: Craft games sorted by the saved
 year (Scout for Years 0 to 6 first, then Ranger 7 to 10, Champion 11 to 12; nothing hidden), then a "Puzzles" section with

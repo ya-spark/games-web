@@ -1,4 +1,6 @@
 // Stub of web_platform.dart for the Dart VM (tests): storage lives in memory, nothing is fetched or navigated.
+import 'package:flutter/widgets.dart';
+
 final Map<String, String> _store = {};
 
 /// Everything stored by [storageSet] in this process (tests read and clear it).
@@ -52,3 +54,10 @@ void setFullscreen(bool on) {
 }
 
 void listenForFullscreen(void Function() onChange) => _onFullscreen = onChange;
+
+/// The ad places that may show an ad (site/ads.js in a browser); tests add to it.
+final Set<String> stubAdPlaces = <String>{};
+
+bool adReady(String place) => stubAdPlaces.contains(place);
+
+Widget adView(String place, int width, int height) => SizedBox(key: Key('web.ad.$place'));

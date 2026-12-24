@@ -130,7 +130,8 @@ def year_topics(app_dirs, gc_dir=None):
 
 
 RESERVED = {"ads.txt", "robots.txt", "sitemap.xml", "catalog.json", "routes.json", "trail", "trail.html", "report", "report.html", "learn", "_site", "_b",
-            "index.html", "build-info.json", "favicon.ico", "games", "go"}
+            "index.html", "build-info.json", "favicon.ico", "games", "go",
+            "lessons", "how-to-play", "about", "contact", "privacy"}
 # Ids that were renamed (kept in step with renamedGameIds in overlay/common/lib/web_product/web_state_model.dart).
 RENAMED = {"equation_builder": "bridge_builder", "true_false": "judge_bot"}
 SITE = "https://activemindcraft.com"

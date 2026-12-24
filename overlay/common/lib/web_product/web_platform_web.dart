@@ -3,7 +3,9 @@
 // simply behaves as if nothing was stored or fetched.
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
+import 'dart:ui_web' as ui_web;
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
 import 'package:web/web.dart' as web;
 
@@ -125,4 +127,40 @@ void listenForFullscreen(void Function() onChange) {
   } on Object {
     // No events: the icon does not follow Esc.
   }
+}
+
+JSObject? _ads() {
+  try {
+    return (web.window as JSObject).getProperty<JSObject?>('AMCAds'.toJS);
+  } on Object {
+    return null;
+  }
+}
+
+/// True when site/ads.js says an ad may show in [place] (switched on, with an ad unit id, outside Europe).
+bool adReady(String place) {
+  try {
+    return _ads()?.callMethod<JSBoolean>('ready'.toJS, place.toJS).toDart ?? false;
+  } on Object {
+    return false;
+  }
+}
+
+final Set<String> _adViews = {};
+
+/// The element site/ads.js fills with one ad.
+Widget adView(String place, int width, int height) {
+  final type = 'amc-ad-$place-${width}x$height';
+  if (_adViews.add(type)) {
+    ui_web.platformViewRegistry.registerViewFactory(type, (int _) {
+      final holder = web.document.createElement('div') as web.HTMLElement;
+      try {
+        _ads()?.callMethodVarArgs('mount'.toJS, [holder as JSObject, place.toJS, width.toJS, height.toJS]);
+      } on Object {
+        // Blocked: the box stays empty.
+      }
+      return holder;
+    });
+  }
+  return HtmlElementView(viewType: type);
 }

@@ -42,16 +42,21 @@
 
   function ready(place) { return allowed(place, CONFIG, zone()); }
 
-  /* Puts one ad of width x height into el. Returns false when no ad may show there. */
+  /* Puts one ad of width x height into el. Returns false when no ad may show there. Google's script only sees elements that are
+     in the document, so an element that is not attached yet is filled a moment later. */
   function mount(el, place, width, height) {
     if (!el || !ready(place)) return false;
-    var doc = el.ownerDocument, ins = doc.createElement('ins'), a = attributes(place, CONFIG);
-    ins.className = 'adsbygoogle';
-    ins.style.cssText = 'display:inline-block;width:' + width + 'px;height:' + height + 'px';
-    Object.keys(a).forEach(function (k) { ins.setAttribute(k, a[k]); });
-    el.appendChild(ins);
-    loadScript(doc);
-    try { (root.adsbygoogle = root.adsbygoogle || []).push({}); } catch (e) { return false; }
+    var doc = el.ownerDocument, tries = 0;
+    (function fill() {
+      if (!el.isConnected) { if (tries++ < 40) root.setTimeout(fill, 50); return; }
+      var ins = doc.createElement('ins'), a = attributes(place, CONFIG);
+      ins.className = 'adsbygoogle';
+      ins.style.cssText = 'display:inline-block;width:' + width + 'px;height:' + height + 'px';
+      Object.keys(a).forEach(function (k) { ins.setAttribute(k, a[k]); });
+      el.appendChild(ins);
+      loadScript(doc);
+      try { (root.adsbygoogle = root.adsbygoogle || []).push({}); } catch (err) { /* blocked: the box stays empty */ }
+    })();
     return true;
   }
 

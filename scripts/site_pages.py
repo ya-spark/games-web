@@ -6,9 +6,9 @@ Usage: site_pages.py --content <game-content checkout> --out <web root> [--site 
 - /lessons/ and /lessons/<subject>-year-<n>/<lesson>/: one plain HTML page per lesson file (packs/<pack>/<pack>.lesson.json),
   the same text the games show before the questions. Only the year and the activity name are shown, never a strand or outcome.
 - /how-to-play/, /about/, /contact/, /privacy/: from the texts below.
-- The games list (site/index.html): at /go/ always, and at / when the site is open.
-The site is CLOSED while site/under-development.html exists (owner, 2026-12-21): / is that placeholder, and the pages made here
-say noindex and stay out of the sitemap. Delete that file to open the site: the pages are then indexed and listed.
+- /: the landing page (owner, 24 Dec 2026): text, lessons and links, no games shown on it. It carries an "under development,
+  developers only" banner (BANNER below; set it to "" to take it down). The banner is a notice, not a lock.
+- /go/: the games list (site/index.html), still noindex.
 Run it after make_catalog.py (it adds to that sitemap.xml and robots.txt). Nothing here needs a network.
 """
 import argparse
@@ -25,6 +25,8 @@ SITE = ROOT / "site"
 BRAND = "Active Mind Craft"
 EMAIL = "ggprouser@gmail.com"
 UPDATED = "24 December 2026"
+BANNER = "Under development. Access is for developers only for now."
+ADSENSE_META = '<meta name="google-adsense-account" content="ca-pub-3895998935210348">'
 SUBJECTS = {"maths": "Maths", "english": "English"}
 e = html.escape
 
@@ -41,10 +43,12 @@ main,footer{max-width:860px;margin:0 auto;padding:16px}h1{line-height:1.25;margi
 figure{margin:16px 0;overflow-x:auto}figure svg{max-width:100%;height:auto;display:block}figcaption{color:var(--muted);font-size:.92rem}
 svg text{fill:var(--ink);font:14px system-ui,sans-serif}table{border-collapse:collapse}td,th{border:1px solid var(--line);padding:6px 14px;text-align:center}
 dt{font-weight:700}dd{margin:0 0 8px}.next{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.banner{margin:0;background:#ffc24d;color:#101820;font-weight:700;text-align:center;padding:8px 16px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}.cards .box{margin:0;padding:4px 18px 14px}.hero{padding:12px 0}
 footer{color:var(--muted);font-size:.92rem;border-top:1px solid var(--line);margin-top:40px}footer a{margin-right:14px}
 """
 
-NAV = [("/go/", "Games"), ("/lessons/", "Lessons"), ("/how-to-play/", "How to play"), ("/about/", "About")]
+NAV = [("/learn/", "Learn"), ("/lessons/", "Lessons"), ("/how-to-play/", "How to play"), ("/about/", "About")]
 FOOT = NAV + [("/contact/", "Contact"), ("/privacy/", "Privacy")]
 
 
@@ -53,16 +57,17 @@ def slugify(t):
     return re.sub(r"[^a-z0-9]+", "-", t).strip("-")
 
 
-def page(title, desc, path, body, *, site, closed):
-    robots = "noindex" if closed else "index, follow"
+def page(title, desc, path, body, *, site, full_title=None, banner=""):
     nav = "".join(f'<a href="{h}">{e(t)}</a>' for h, t in NAV)
     foot = "".join(f'<a href="{h}">{e(t)}</a>' for h, t in FOOT)
     return f"""<!doctype html>
 <html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48"><link rel="icon" type="image/svg+xml" href="/_site/art/icon/icon.svg">
-<title>{e(title)} | {BRAND}</title><meta name="description" content="{e(desc)}"><meta name="robots" content="{robots}">
+<title>{e(full_title or f"{title} | {BRAND}")}</title><meta name="description" content="{e(desc)}"><meta name="robots" content="index, follow">
+{ADSENSE_META}
 <link rel="canonical" href="{site}{path}"><style>{CSS}</style></head><body>
-<header class="top"><div><a href="/go/"><img src="/_site/art/brand/logo-horizontal-dark.svg" width="180" height="36" alt="{BRAND}"></a>{nav}</div></header>
+{f'<p class="banner" role="note">{e(banner)}</p>' if banner else ""}
+<header class="top"><div><a href="/"><img src="/_site/art/brand/logo-horizontal-dark.svg" width="180" height="36" alt="{BRAND}"></a>{nav}</div></header>
 <main>
 {body}
 </main>
@@ -289,13 +294,37 @@ FIXED = [
 ]
 
 
-def open_list_page(text, site):
-    """The games list as the open home page: indexed, with its own address."""
-    text, a = re.subn(r'<meta name="robots" content="noindex">', '<meta name="robots" content="index, follow">', text)
-    text, b = re.subn(r'<link rel="canonical" href="[^"]*">', f'<link rel="canonical" href="{site}/">', text)
-    if a != 1 or b != 1:
-        sys.exit("site/index.html: expected one robots and one canonical line")
-    return text
+def home_body(groups):
+    cards, featured, topics = [], [], []
+    for (subject, year), (lessons, links) in groups.items():
+        base = f"/lessons/{subject}-year-{year}/"
+        first = links[0][1]
+        cards.append(f'<div class="box"><h3>Year {year} {SUBJECTS[subject].lower()}</h3><p>{len(lessons)} lessons with worked examples.</p>'
+                     f'<p><a href="{base}">See the lessons</a> · <a href="{first}">Start with the first</a></p></div>')
+        for d, (t, h) in list(zip(lessons, links))[:3]:
+            text = next((s.get("text") for s in d["sections"] if s["type"] == "explain" and s.get("text")), "")
+            line = text if isinstance(text, str) else text[0]
+            featured.append(f'<div class="box"><h3><a href="{h}">{e(t)}</a></h3><p><b>Year {year}.</b> {e(line)}</p></div>')
+        topics.append(f'<h3>Year {year} {SUBJECTS[subject].lower()}</h3><p>' + " · ".join(f'<a href="{h}">{e(t)}</a>' for t, h in links) + "</p>")
+    years = " and ".join(str(y) for _, y in groups)
+    return "\n".join([
+        f'<div class="hero"><h1>Free maths practice for Year {years}</h1>',
+        '<p class="lead">Read a short lesson, practise with questions that tell you straight away whether you were right, and collect stars. '
+        'No account, no names, and your progress stays in your browser.</p>',
+        '<p><a class="go" href="/learn/">Start learning</a></p></div>',
+        "<h2>Pick your year</h2>", '<div class="cards">' + "".join(cards) + "</div>",
+        "<h2>How it works</h2>", '<div class="cards">',
+        '<div class="box"><h3>1. Read a short lesson</h3><p>A few minutes of plain explanation and examples worked step by step.</p></div>',
+        '<div class="box"><h3>2. Practise</h3><p>Answer questions on the same topic, at easy, medium and then hard.</p></div>',
+        '<div class="box"><h3>3. Earn stars</h3><p>Get 8 right out of 10 to complete a difficulty, and see how you are going.</p></div></div>',
+        '<p><a href="/how-to-play/">More about how it works</a></p>',
+        "<h2>Featured lessons</h2>", '<div class="cards">' + "".join(featured) + "</div>",
+        "<h2>Topics covered</h2>", *topics,
+        "<h2>For parents and teachers</h2>",
+        '<p>The <a href="/report.html">Report</a> shows the answers given, what has been completed and the active time on this device. '
+        'There are no accounts, no chat and nothing to buy. If advertisements are shown, they are set for children and are not personalised, '
+        'and none appear during a question or a round. Read the <a href="/privacy/">privacy page</a> or <a href="/contact/">contact us</a>.</p>',
+    ])
 
 
 def main():
@@ -304,14 +333,12 @@ def main():
     ap.add_argument("--out", required=True, type=Path)
     ap.add_argument("--site", default="https://activemindcraft.com")
     a = ap.parse_args()
-    placeholder = SITE / "under-development.html"
-    closed = placeholder.exists()
     paths = []
 
-    def put(path, title, desc, body):
+    def put(path, title, desc, body, **kw):
         f = a.out / path.strip("/") / "index.html"
         f.parent.mkdir(parents=True, exist_ok=True)
-        f.write_text(page(title, desc, path, body, site=a.site, closed=closed), encoding="utf-8")
+        f.write_text(page(title, desc, path, body, site=a.site, **kw), encoding="utf-8")
         paths.append(path)
 
     shutil.rmtree(a.out / "lessons", ignore_errors=True)
@@ -319,6 +346,7 @@ def main():
     if not groups:
         sys.exit(f"no lessons under {a.content}/packs")
     index = ['<h1>Lessons</h1><p class="lead">Short maths lessons with worked examples. Read one in a few minutes, then practise it in a game.</p>']
+    linked = {}
     for (subject, year), lessons in groups.items():
         base = f"/lessons/{subject}-year-{year}/"
         seen, links = {}, []
@@ -326,24 +354,28 @@ def main():
             s = slugify(d["title"])
             seen[s] = seen.get(s, 0) + 1
             links.append((d["title"], f"{base}{s if seen[s] == 1 else f'{s}-{seen[s]}'}/"))
+        linked[(subject, year)] = (lessons, links)
         for i, d in enumerate(lessons):
             put(links[i][1], f'{d["title"]}: Year {year} {SUBJECTS[subject]}', d["summary"],
                 lesson_body(d, year, subject, links[i - 1] if i else None, links[i + 1] if i + 1 < len(links) else None))
-        index.append(f"<h2>Year {year} {SUBJECTS[subject]}</h2><ul>" + "".join(f'<li><a href="{h}">{e(t)}</a>. {e(d["summary"])}</li>' for (t, h), d in zip(links, lessons)) + "</ul>")
+        items = "".join(f'<li><a href="{h}">{e(t)}</a>. {e(d["summary"])}</li>' for (t, h), d in zip(links, lessons))
+        index.append(f"<h2>Year {year} {SUBJECTS[subject]}</h2><ul>{items}</ul>")
+        put(base, f"Year {year} {SUBJECTS[subject]} lessons", f"Year {year} {SUBJECTS[subject].lower()} lessons with worked examples.",
+            f'<h1>Year {year} {SUBJECTS[subject]} lessons</h1><ul>{items}</ul>')
     put("/lessons/", "Lessons", "Free Year 7 and Year 8 maths lessons with clear explanations and worked examples.", "\n".join(index))
     for slug, title, desc, body in FIXED:
         put(f"/{slug}/", title, desc, body)
+    put("/", "Home", "Free maths lessons and practice for Year 7 and 8 students, with worked examples and no account.", home_body(linked),
+        full_title=f"{BRAND}: free maths lessons and practice", banner=BANNER)
 
-    list_page = (SITE / "index.html").read_text(encoding="utf-8")
     (a.out / "go").mkdir(parents=True, exist_ok=True)
-    (a.out / "go/index.html").write_text(list_page, encoding="utf-8")
-    (a.out / "index.html").write_text(placeholder.read_text(encoding="utf-8") if closed else open_list_page(list_page, a.site), encoding="utf-8")
+    (a.out / "go/index.html").write_text((SITE / "index.html").read_text(encoding="utf-8"), encoding="utf-8")
     sm = a.out / "sitemap.xml"
-    if not closed and sm.exists():
+    if sm.exists():
         t = sm.read_text(encoding="utf-8")
-        new = "".join(f"  <url><loc>{a.site}{p}</loc></url>\n" for p in ["/"] + sorted(paths) if f"<loc>{a.site}{p}</loc>" not in t)
+        new = "".join(f"  <url><loc>{a.site}{p}</loc></url>\n" for p in sorted(paths) if f"<loc>{a.site}{p}</loc>" not in t)
         sm.write_text(t.replace("</urlset>", new + "</urlset>"), encoding="utf-8")
-    print(f"site pages: {len(paths)} pages, {sum(map(len, groups.values()))} lessons, site {'CLOSED (noindex)' if closed else 'open'}")
+    print(f"site pages: {len(paths)} pages, {sum(map(len, groups.values()))} lessons")
 
 
 if __name__ == "__main__":
