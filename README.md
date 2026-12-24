@@ -92,8 +92,8 @@ shown, with an "Under development, developers only" banner: set `BANNER` to "" t
 `/lessons/...` (one page per game-content lesson), `/how-to-play/`, `/about/`, `/contact/` and `/privacy/`, and adds them to
 `sitemap.xml`. The games list (`site/index.html`) stays at `/go/` (noindex, `Disallow: /go/`); "All games" links go there.
 
-**Ads:** `site/ads.js` is the only place that decides whether an ad shows. It is switched OFF (`enabled: false`, empty ad unit
-ids). Every ad is tagged child-directed and non-personalised; places are the games list, the right column of a game after a
+**Ads:** `site/ads.js` is the only place that decides whether an ad shows. It is ON since 24 Dec 2026 with the owner's three
+ad units (switch off with `enabled: false`). Every ad is tagged child-directed and non-personalised; places are the games list, the right column of a game after a
 round and under the results on a phone; never during a round; none for visitors in Europe. Keep AdSense Auto ads off.
 Test: `node site/ads.test.js`, `python3 scripts/test_site_pages.py`.
 

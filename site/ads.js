@@ -8,10 +8,10 @@
 (function (root) {
   'use strict';
   var CONFIG = {
-    enabled: false,
+    enabled: true,
     client: 'ca-pub-3895998935210348',
     test: false, // true: Google's test ads (data-adtest="on")
-    slots: { list: '', side: '', results: '' }
+    slots: { list: '4498211146', side: '7807075770', results: '6493994106' }
   };
 
   /* No ads for visitors in Europe until a consent message is set up. There is no server to ask, so the device's time zone
@@ -66,7 +66,8 @@
       if (!ready(box.getAttribute('data-ad'))) return;
       box.hidden = false;
       var wide = box.clientWidth >= 760;
-      mount(box, box.getAttribute('data-ad'), wide ? 728 : 300, wide ? 90 : 250);
+      var narrow = box.clientWidth < 300; /* small phones */
+      mount(box, box.getAttribute('data-ad'), wide ? 728 : narrow ? 250 : 300, wide ? 90 : 250);
     });
   }
 
