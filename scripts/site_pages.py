@@ -295,17 +295,12 @@ FIXED = [
 
 
 def home_body(groups):
-    cards, featured, topics = [], [], []
+    cards = []
     for (subject, year), (lessons, links) in groups.items():
         base = f"/lessons/{subject}-year-{year}/"
         first = links[0][1]
         cards.append(f'<div class="box"><h3>Year {year} {SUBJECTS[subject].lower()}</h3><p>{len(lessons)} lessons with worked examples.</p>'
                      f'<p><a href="{base}">See the lessons</a> · <a href="{first}">Start with the first</a></p></div>')
-        for d, (t, h) in list(zip(lessons, links))[:3]:
-            text = next((s.get("text") for s in d["sections"] if s["type"] == "explain" and s.get("text")), "")
-            line = text if isinstance(text, str) else text[0]
-            featured.append(f'<div class="box"><h3><a href="{h}">{e(t)}</a></h3><p><b>Year {year}.</b> {e(line)}</p></div>')
-        topics.append(f'<h3>Year {year} {SUBJECTS[subject].lower()}</h3><p>' + " · ".join(f'<a href="{h}">{e(t)}</a>' for t, h in links) + "</p>")
     years = " and ".join(str(y) for _, y in groups)
     return "\n".join([
         f'<div class="hero"><h1>Free maths practice for Year {years}</h1>',
@@ -318,8 +313,6 @@ def home_body(groups):
         '<div class="box"><h3>2. Practise</h3><p>Answer questions on the same topic, at easy, medium and then hard.</p></div>',
         '<div class="box"><h3>3. Earn stars</h3><p>Get 8 right out of 10 to complete a difficulty, and see how you are going.</p></div></div>',
         '<p><a href="/how-to-play/">More about how it works</a></p>',
-        "<h2>Featured lessons</h2>", '<div class="cards">' + "".join(featured) + "</div>",
-        "<h2>Topics covered</h2>", *topics,
         "<h2>For parents and teachers</h2>",
         '<p>The <a href="/report.html">Report</a> shows the answers given, what has been completed and the active time on this device. '
         'There are no accounts, no chat and nothing to buy. If advertisements are shown, they are set for children and are not personalised, '

@@ -40,6 +40,7 @@ with tempfile.TemporaryDirectory() as t:
     assert sp.BANNER in home and 'content="index, follow"' in home and "google-adsense-account" in home
     assert "door-runner" not in home and 'href="/go/"' not in home, "no games on the home page"
     assert '<link rel="canonical" href="https://activemindcraft.com/">' in home
+    assert "Featured lessons" not in home and "Topics covered" not in home
     for d in ("about", "contact", "privacy", "how-to-play", "lessons/maths-year-7"):
         assert (out / d / "index.html").exists(), d
     assert 'content="noindex"' in (out / "go/index.html").read_text()
