@@ -119,6 +119,19 @@ assert.strictEqual(P.position([], 'x'), '');
   delete global.localStorage; delete global.document;
 })();
 
+// topics passed at each difficulty (My stars panel), from what the games save in amc.auto
+const auto = P.parseAuto(JSON.stringify({ v: 1, a: {
+  'maths/3/a': { e: { r: '1111111100', c: true, n: 10 }, m: { r: '1111111111', c: true, n: 10 }, h: { r: '1', n: 1 } },
+  'maths/3/b': { e: { r: '1111111111', c: true, n: 10 }, m: 'odd' },
+  'english/3/c': { h: { r: '1111111111', c: true, n: 10 } }, // hard only: easy and medium are not counted
+  'maths/4/z': { e: { c: true, n: 10 } }, // another year
+} }));
+const tally = (list, a) => P.difficultyCounts(list, a).map((d) => [d.label, d.done, d.total]);
+assert.deepStrictEqual(tally(T, auto), [['Easy', 2, 3], ['Medium', 1, 3], ['Hard', 1, 3]]);
+assert.deepStrictEqual(tally(T, {}), [['Easy', 0, 3], ['Medium', 0, 3], ['Hard', 0, 3]]);
+assert.deepStrictEqual(tally(null, null), [['Easy', 0, 0], ['Medium', 0, 0], ['Hard', 0, 0]]);
+for (const bad of [null, '', '{nope', '[1]', '{"v":2,"a":{}}', '{"v":1,"a":[1]}']) assert.deepStrictEqual(P.parseAuto(bad), {});
+
 console.log('progress.test.js: all passed');
 
 // Skipped ("I know this", owner 21 Dec 2026): kept on load, not lit, and passed over like a known topic.

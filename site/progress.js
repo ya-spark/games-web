@@ -5,7 +5,7 @@
    Plain script: exposes window.AMCProgress, and module.exports when `module` exists (node tests). No dependencies. */
 (function (root) {
   'use strict';
-  var KEY = 'amc.state', VERSION = 1;
+  var KEY = 'amc.state', AUTO_KEY = 'amc.auto', VERSION = 1;
 
   function empty() { return { v: VERSION, year: null, topics: {}, last: null, byGame: {}, lessons: {} }; }
   function isObj(x) { return x !== null && typeof x === 'object' && !Array.isArray(x); }
@@ -129,9 +129,32 @@
     return '';
   }
 
+  /* Difficulty progress, written by the games (game_core AutoProgress, key 'amc.auto'):
+     {"v":1,"a":{"<topic key>":{"e":{"c":true,...},"m":{...},"h":{...}}}}; "c" is true once that difficulty is passed.
+     Read only here. Anything odd counts as nothing passed, never throws. */
+  function parseAuto(raw) {
+    if (typeof raw !== 'string' || raw === '') return {};
+    try { var j = JSON.parse(raw); return isObj(j) && j.v === 1 && isObj(j.a) ? j.a : {}; } catch (e) { return {}; }
+  }
+  function loadAuto() {
+    try { var st = store(); return parseAuto(st ? st.getItem(AUTO_KEY) : null); } catch (e) { return {}; }
+  }
+  /* How many of these topics are passed at each difficulty (only real passes, like the medals on the game pages). */
+  function difficultyCounts(topicsOfYear, auto) {
+    var list = Array.isArray(topicsOfYear) ? topicsOfYear : [], a = isObj(auto) ? auto : {};
+    return [['easy', 'Easy', 'e'], ['medium', 'Medium', 'm'], ['hard', 'Hard', 'h']].map(function (d) {
+      var done = list.filter(function (t) {
+        var k = keyOf(t), p = Object.prototype.hasOwnProperty.call(a, k) ? a[k] : null;
+        return isObj(p) && isObj(p[d[2]]) && p[d[2]].c === true;
+      }).length;
+      return { id: d[0], label: d[1], done: done, total: list.length };
+    });
+  }
+
   var api = {
     KEY: KEY, empty: empty, parse: parse, encode: encode, load: load, save: save, setYear: setYear,
-    statusOf: statusOf, isDone: isDone, defaultTopic: defaultTopic, allKnown: allKnown, position: position, validYear: validYear
+    statusOf: statusOf, isDone: isDone, defaultTopic: defaultTopic, allKnown: allKnown, position: position, validYear: validYear,
+    parseAuto: parseAuto, loadAuto: loadAuto, difficultyCounts: difficultyCounts
   };
   root.AMCProgress = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
