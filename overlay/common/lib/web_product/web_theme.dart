@@ -1,6 +1,6 @@
 // The theme menu of the web games (owner, 23 Dec 2026): Classic, Dark, Sunset, Forest and Ocean, saved on this device
-// only. Dark is the same `amc.theme` key the games list page (site/index.html) saves, so both follow it; the colour is
-// `amc.color`. Classic with nothing saved is the build's own look. The colour sets are the apps' own (color_themes.dart).
+// only. The games list page (site/index.html) has the same button, menu and saved keys: `amc.theme` (dark or light) and
+// `amc.color`; change both together (site/theme.test.js). Classic with nothing saved is the build's own look. The colour sets are the apps' own (color_themes.dart).
 import 'package:flutter/material.dart';
 
 import 'web_fullscreen.dart' show barIconStyle;

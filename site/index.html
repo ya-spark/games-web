@@ -13,8 +13,16 @@
 <meta name="robots" content="noindex">
 <link rel="canonical" href="https://activemindcraft.com/go/">
 <script>
-/* Apply a remembered theme choice before first paint (no flash). */
-try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) { /* storage blocked: follow the system */ }
+/* Apply a remembered theme before first paint (no flash). Same two keys, same rule as the games (web_theme.dart):
+   amc.theme 'dark' is Dark; else amc.color picks Sunset, Forest or Ocean; nothing saved follows the system. */
+window.AMCApplyTheme = function () {
+  var r = document.documentElement, t = null, c = null;
+  try { t = localStorage.getItem('amc.theme'); c = localStorage.getItem('amc.color'); } catch (e) { return; /* storage blocked: follow the system */ }
+  if (t !== 'dark' && /^(classic|sunset|forest|ocean)$/.test(c || '')) t = 'light'; else c = null;
+  if (t === 'light' || t === 'dark') r.setAttribute('data-theme', t); else r.removeAttribute('data-theme');
+  if (c && c !== 'classic') r.setAttribute('data-color', c); else r.removeAttribute('data-color');
+};
+window.AMCApplyTheme();
 </script>
 <style>
   :root {
@@ -49,6 +57,22 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
     --bar-field: #1E2745; --tip-bg: #EEF2FF; --tip-ink: #0B1020;
     --bar-sep: none; --bar-border: 1px solid #35416A;
   }
+  /* Sunset, Forest, Ocean: the colour sets of the games (color_themes.dart), from the same seeds. Always light. */
+  :root[data-color="sunset"] {
+    --bg: #F8F0ED; --surface: #FDFCFC; --surface-2: #F0E2DB; --line: #D5C2B9; --ink: #291B14; --muted: #5A483F;
+    --accent: #B55014; --focus: #6B2E0F; --bar: #3F2112; --bar-field-line: #C59177;
+    --hero: radial-gradient(900px 400px at 20% -10%, #F4D3C2 0, rgba(0,0,0,0) 70%);
+  }
+  :root[data-color="forest"] {
+    --bg: #EDF8F0; --surface: #FCFDFC; --surface-2: #DBF0E2; --line: #B9D5C2; --ink: #14291B; --muted: #3F5A48;
+    --accent: #2B7F46; --focus: #0F6B2D; --bar: #123F21; --bar-field-line: #77C590;
+    --hero: radial-gradient(900px 400px at 20% -10%, #C2F4D2 0, rgba(0,0,0,0) 70%);
+  }
+  :root[data-color="ocean"] {
+    --bg: #EDF4F8; --surface: #FCFDFD; --surface-2: #DBE8F0; --line: #B9CAD5; --ink: #142129; --muted: #3F505A;
+    --accent: #1773AC; --focus: #0F496B; --bar: #122E3F; --bar-field-line: #77A8C5;
+    --hero: radial-gradient(900px 400px at 20% -10%, #C2E1F4 0, rgba(0,0,0,0) 70%);
+  }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
   html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; scroll-padding-top: calc(var(--bar-h) + 12px); }
@@ -72,7 +96,15 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
   .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding-top: 6px; padding-bottom: 8px; }
   .brand { order: 1; display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; color: var(--bar-ink); flex: none; }
   .brand img { display: block; height: 32px; width: auto; }
-  .theme-w { order: 2; margin-left: auto; }
+  .theme-w { order: 2; margin-left: auto; position: relative; }
+  .theme-w .icon-btn { border: 0; }
+  .tmenu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 1; width: 184px; padding: 8px 0; border-radius: 12px; background: var(--surface); color: var(--ink); border: 1px solid var(--line); box-shadow: var(--shadow-up); }
+  .tmenu button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 0 14px; border: 0; background: none; text-align: left; font-weight: 500; }
+  .tmenu button:focus-visible { outline-color: var(--focus); outline-offset: -3px; }
+  .tmenu .sw { width: 16px; height: 16px; border-radius: 50%; flex: none; box-shadow: 0 0 0 1px var(--line); }
+  .tmenu .chk { margin-left: auto; display: none; }
+  .tmenu button[aria-checked="true"] .chk { display: block; }
+  @media (hover: hover) { .tmenu button:hover { background: var(--surface-2); } }
   .search { order: 3; flex: 1 1 100%; min-width: 0; position: relative; }
   .search input { width: 100%; min-height: 48px; padding: 8px 52px 8px 46px; border-radius: 14px; border: 2px solid var(--bar-field-line); background: var(--bar-field); color: var(--ink); }
   .search input::placeholder { color: var(--muted); opacity: 1; }
@@ -227,8 +259,7 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
   <defs>
     <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></symbol>
     <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
-    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
-    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></symbol>
+    <symbol id="i-palette" viewBox="0 0 24 24"><g fill="currentColor" stroke="none"><path d="M12 2C6.49 2 2 6.49 2 12s4.49 10 10 10c1.38 0 2.5-1.12 2.5-2.5 0-.61-.23-1.2-.64-1.67-.08-.1-.13-.21-.13-.33 0-.28.22-.5.5-.5H16c3.31 0 6-2.69 6-6 0-4.96-4.49-9-10-9zm4 13h-1.77c-1.38 0-2.5 1.12-2.5 2.5 0 .61.22 1.19.63 1.65.06.07.14.19.14.35 0 .28-.22.5-.5.5-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.14 8 7c0 2.21-1.79 4-4 4z"/><circle cx="6.5" cy="11.5" r="1.5"/><circle cx="9.5" cy="7.5" r="1.5"/><circle cx="14.5" cy="7.5" r="1.5"/><circle cx="17.5" cy="11.5" r="1.5"/></g></symbol>
     <symbol id="i-gamepad" viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="11" rx="5.5"/><path d="M7 10.5v4M5 12.5h4M15.5 11.5h.01M18 13.5h.01"/></symbol>
     <symbol id="i-book" viewBox="0 0 24 24"><path d="M2 5h6a4 4 0 0 1 4 4v11a3 3 0 0 0-3-3H2zM22 5h-6a4 4 0 0 0-4 4v11a3 3 0 0 1 3-3h7z"/></symbol>
     <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
@@ -256,7 +287,7 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
     <a class="chipbtn" id="starsbtn" href="/trail.html" target="_blank"><svg class="i" width="20" height="20" aria-hidden="true" focusable="false"><use href="#i-star"/></svg>My stars</a>
     <a class="chipbtn" id="reportbtn" href="/report.html" target="_blank"><svg class="i" width="20" height="20" aria-hidden="true" focusable="false"><use href="#i-chart"/></svg>Report</a>
     <button class="learnbtn" id="learnbtn" type="button" disabled><svg class="i" width="22" height="22" aria-hidden="true" focusable="false"><use href="#i-book"/></svg>Learn</button>
-    <span class="theme-w"><button class="icon-btn" id="theme" type="button" aria-label="Switch theme"></button></span>
+    <span class="theme-w"><button class="icon-btn" id="theme" type="button" title="Theme" aria-label="Theme" aria-haspopup="menu" aria-expanded="false" aria-controls="thememenu"><svg class="i" width="24" height="24" aria-hidden="true" focusable="false"><use href="#i-palette"/></svg></button><div class="tmenu" id="thememenu" role="menu" aria-label="Theme" hidden></div></span>
   </div>
 </header>
 
@@ -370,24 +401,55 @@ try { var t = localStorage.getItem('amc.theme'); if (t === 'light' || t === 'dar
   function enc(s) { return encodeURIComponent(String(s)); }
 
   /* ---------- theme ---------- */
-  function effTheme() {
+/* The same button and menu as the top bar of the games (web_theme.dart): same names, swatches, order and saved keys. */
+  var THEMES = [['classic', 'Classic', '#0B7F72'], ['dark', 'Dark', '#17202B'], ['sunset', 'Sunset', '#E8743B'], ['forest', 'Forest', '#2F8F4E'], ['ocean', 'Ocean', '#1E88C8']];
+  var tmenu = $('thememenu'), tbtn = $('theme');
+  function currentTheme() {
     var t = root.getAttribute('data-theme');
-    if (t === 'light' || t === 'dark') return t;
-    try { return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; } catch (e) { return 'light'; }
+    if (t === 'dark') return 'dark';
+    if (t === 'light') return root.getAttribute('data-color') || 'classic';
+    try { return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'classic'; } catch (e) { return 'classic'; }
   }
-  function paintTheme() {
-    var b = $('theme'), dark = effTheme() === 'dark';
-    clear(b); b.appendChild(icon(dark ? 'sun' : 'moon', 24));
-    b.setAttribute('aria-label', dark ? 'Switch to light theme' : 'Switch to dark theme');
+  function tickTheme() {
+    var cur = currentTheme();
+    Array.prototype.forEach.call(tmenu.children, function (b) { b.setAttribute('aria-checked', String(b.getAttribute('data-id') === cur)); });
   }
-  $('theme').addEventListener('click', function () {
-    var next = effTheme() === 'dark' ? 'light' : 'dark';
-    root.setAttribute('data-theme', next);
-    try { localStorage.setItem('amc.theme', next); } catch (e) { /* storage blocked: forget */ }
-    paintTheme();
+  function setTheme(id) {
+    root.setAttribute('data-theme', id === 'dark' ? 'dark' : 'light');
+    if (id === 'dark' || id === 'classic') root.removeAttribute('data-color'); else root.setAttribute('data-color', id);
+    try {
+      localStorage.setItem('amc.theme', id === 'dark' ? 'dark' : 'light');
+      if (id !== 'dark') localStorage.setItem('amc.color', id);
+    } catch (e) { /* storage blocked: forget */ }
+  }
+  function openThemes() {
+    tickTheme(); tmenu.hidden = false; tbtn.setAttribute('aria-expanded', 'true');
+    tmenu.querySelector('[aria-checked="true"]').focus();
+  }
+  function closeThemes(refocus) {
+    if (tmenu.hidden) return;
+    tmenu.hidden = true; tbtn.setAttribute('aria-expanded', 'false'); if (refocus) tbtn.focus();
+  }
+  THEMES.forEach(function (t) {
+    var b = el('button'), sw = el('span', 'sw');
+    b.type = 'button'; b.tabIndex = -1; b.setAttribute('role', 'menuitemradio'); b.setAttribute('data-id', t[0]);
+    sw.style.background = t[2]; b.appendChild(sw); b.appendChild(el('span', '', t[1])); b.appendChild(icon('check', 18, 'chk'));
+    b.addEventListener('click', function () { setTheme(t[0]); closeThemes(true); });
+    tmenu.appendChild(b);
   });
-  try { window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', paintTheme); } catch (e) { /* old browser */ }
-  paintTheme();
+  tbtn.addEventListener('click', function () { if (tmenu.hidden) openThemes(); else closeThemes(true); });
+  tmenu.addEventListener('keydown', function (e) {
+    var all = Array.prototype.slice.call(tmenu.children), i = all.indexOf(document.activeElement), n = all.length;
+    if (e.key === 'Escape') { e.preventDefault(); closeThemes(true); return; }
+    if (e.key === 'Tab') { closeThemes(true); return; }
+    var to = { ArrowDown: (i + 1) % n, ArrowUp: (i - 1 + n) % n, Home: 0, End: n - 1 }[e.key];
+    if (to != null) { e.preventDefault(); all[to].focus(); }
+  });
+  document.addEventListener('click', function (e) { if (!e.target.closest('.theme-w')) closeThemes(false); });
+  /* A theme picked in a game shows here too: on Back (page kept by the browser) and in another open tab. */
+  function rereadTheme() { window.AMCApplyTheme(); tickTheme(); }
+  window.addEventListener('pageshow', function (e) { if (e.persisted) rereadTheme(); });
+  window.addEventListener('storage', function (e) { if (e.key === 'amc.theme' || e.key === 'amc.color') rereadTheme(); });
 
   function measureBar() { root.style.setProperty('--bar-h', $('top').offsetHeight + 'px'); }
   try { new ResizeObserver(measureBar).observe($('top')); } catch (e) { window.addEventListener('resize', measureBar); }

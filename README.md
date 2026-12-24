@@ -20,7 +20,7 @@ The `/appgames/<name>/` pages are only test copies of the store apps and are bui
   cache must bypass HTML (game pages, the root, `/go/`, `/learn/`) or vary on the cookie `amc_year`, never cache them alone.
 - Wording: `scripts/web_names.py` replaces the store app's name in each build's page head and manifest and fails when one of the
   seven words is left; `scripts/sync_rules.py` fails on them in the rules text; the studio name "Active Mind Craft" is the brand.
-- Tests: `python3 scripts/test_make_catalog.py`, `node site/progress.test.js`, `node site/report.test.js`, `node ../scripts/serve-static.test.cjs`.
+- Tests: `python3 scripts/test_make_catalog.py`, `node site/progress.test.js`, `node site/theme.test.js`, `node site/report.test.js`, `node ../scripts/serve-static.test.cjs`.
 
 Rules of the web product: no coins, no shop, no purchases, no profiles, no backend. The app repos are never changed for it.
 What the browser remembers (owner, 2026-11-21): one small JSON blob on this device only (`amc.state`: year, which topics are
